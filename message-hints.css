@@ -1,0 +1,21 @@
+.message-hints {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-inline-start: 3px solid #b88422;
+  border-radius: 6px;
+  background: #fff6df;
+  color: #473818;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.message-hints ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.message-hints li + li { margin-top: 3px; }
+.message-hint-link {
+  font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+  padding: 4px 0; text-align: start; text-decoration: underline; text-underline-offset: 3px;
+}
+.message-hints .field { margin: 8px 0 0; }
+.message-composer .needs-input { opacity: .8; cursor: help; }
+.message-composer [data-message-field]:focus, .message-hint-link:focus-visible {
+  outline: 3px solid #487866; outline-offset: 2px;
+}
