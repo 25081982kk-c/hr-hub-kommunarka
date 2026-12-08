@@ -1,3 +1,4 @@
+import {makeConversation} from "./avito-conversation.js";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -20,10 +21,12 @@ export function inferAvitoRole(title) {
 
 export function makeAvitoInbox(React) {
   const h = React.createElement;
+  const Conversation = makeConversation(React);
   return function AvitoInbox({request, candidates, open, add, demo, findExisting, roles}) {
     const [rows, setRows] = React.useState([]);
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState("");
+    const [opened, setOpened] = React.useState(null);
     const [filter, setFilter] = React.useState("");
     const [limit, setLimit] = React.useState(25);
     const [busy, setBusy] = React.useState("");
@@ -87,7 +90,9 @@ export function makeAvitoInbox(React) {
             h("div",{className:"toolbar"},
               !existing && h("select",{"aria-label":"Должность для "+row.name,value:role,onChange:e=>setSelectedRoles(prev=>({...prev,[row.key]:e.target.value}))},h("option",{value:""},"Выберите должность"),Object.entries(roles).map(([id,label])=>h("option",{key:id,value:id},label))),
               h("button",{className:"btn primary",disabled:!!busy || (!existing&&!role),onClick:()=>existing?open(existing):act(row,false,role)},existing?"Открыть карточку":"Добавить в проект"),
-              !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>act(row,true,role)},"Пропустить")));
+              h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>setOpened(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
+              !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>act(row,true,role)},"Пропустить")),
+            opened===row.key && h(Conversation,{key:row.key,row,request,onSent:text=>setRows(items=>items.map(item=>item.key===row.key?{...item,text,direction:"out",type:"text",at:Date.now()/1000}:item))}));
         }),
         available.length>limit && h("button",{className:"btn",onClick:()=>setLimit(n=>n+25)},"Показать ещё")
       ));
