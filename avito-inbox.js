@@ -11,6 +11,16 @@ function statusOf(row) {
   return "Нет сообщения";
 }
 
+// Compare Moscow calendar dates, including the entire first day of the period.
+export function sixMonthCutoff(now = Date.now()) {
+  const moscowOffset = 3 * 60 * 60 * 1000;
+  const today = new Date(now + moscowOffset);
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth() - 6;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return (Date.UTC(year, month, Math.min(today.getUTCDate(), lastDay)) - moscowOffset) / 1000;
+}
+
 export function inferAvitoRole(title) {
   if (/менеджер|управляющ|администратор/i.test(title)) return "manager";
   if (/курьер/i.test(title)) return "courier";
@@ -38,6 +48,7 @@ export function makeAvitoInbox(React) {
       async function load() {
         setLoading(true); setError("");
         const all = new Map();
+        const since = sixMonthCutoff();
         try {
           let offset = 0;
           while (active && offset !== null) {
@@ -45,6 +56,7 @@ export function makeAvitoInbox(React) {
             if (!active) return;
             let added = 0;
             for (const row of page.items) {
+              if (!(Number(row.at) >= since)) continue;
               if (!all.has(row.key)) added++;
               all.set(row.key, row);
             }
@@ -74,7 +86,7 @@ export function makeAvitoInbox(React) {
       finally {setBusy("");}
     }
     return h("section",null,
-      h("div",{className:"page-heading"},h("div",null,h("h1",null,"Отклики"),h("p",null,"Авито · переписки по вакансиям"))),
+      h("div",{className:"page-heading"},h("div",null,h("h1",null,"Отклики"),h("p",null,"Авито · переписки за последние 6 месяцев"))),
       demo ? h("p",null,"Отклики доступны при рабочем входе.") : h(React.Fragment,null,
         h("div",{className:"toolbar"},h("input",{type:"search",value:filter,placeholder:"Имя или вакансия","aria-label":"Поиск по откликам",onChange:e=>{setFilter(e.target.value);setLimit(25);}}),
           h("button",{className:"btn",disabled:loading || !!busy,onClick:refresh},"Обновить")),
