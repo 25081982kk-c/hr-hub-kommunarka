@@ -14,6 +14,8 @@ export function makeConversation(React) {
     const [busy,setBusy]=React.useState(""), lock=React.useRef(false), id=React.useRef(null);
     const [phone,setPhone]=React.useState(""),[contactNote,setContactNote]=React.useState("");
     const [maxLink,setMaxLink]=React.useState("");
+    const panel=React.useRef(null);
+    React.useEffect(()=>{panel.current?.scrollIntoView({block:"nearest"});},[row.key]);
     const sendKey=React.useRef(null);
     const call=(mode,extra={})=>request("avitoInbox",{mode,chatId:row.chatId,proof:row.proof,...extra});
     async function load(offset=0) {
@@ -55,8 +57,9 @@ export function makeConversation(React) {
       setDraft("");sendKey.current=null;setNotice("Отправлено в Авито.");onSent(text);
       try{await load();}catch{setNotice("Отправлено. Обновите историю для просмотра.");}
     }
-    return h("section",{className:"avito-conversation","aria-label":"Переписка с "+row.name},
+    return h("section",{ref:panel,className:"avito-conversation","aria-label":"Переписка с "+row.name},
       h("h4",null,"Переписка с "+row.name),
+      busy==="history" && h("p",{role:"status"},"Загружаем переписку…"),
       btn("Обновить переписку",()=>perform("history",()=>load()),!!busy),
       next!==null && btn("Ранее",()=>perform("history",()=>load(next)),!!busy),
       h("div",{style:{maxHeight:"18rem",overflowY:"auto"}},...history.map(m=>h("p",{key:m.id},

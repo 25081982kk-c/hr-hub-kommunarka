@@ -102,3 +102,6 @@
 .avito-inbox-row {border-bottom:1px solid #d9dedb;padding:1rem 0}
 .avito-inbox-row h3,.avito-inbox-row p {margin:.4rem 0}
 .avito-preview {white-space:pre-line;overflow-wrap:anywhere}
+
+.avito-response-summary {display:grid;gap:.4rem;width:100%;padding:.45rem 0;text-align:left;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.avito-response-name {color:#306952;text-decoration:underline;font-size:1.1em}

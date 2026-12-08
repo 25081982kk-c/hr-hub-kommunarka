@@ -1,4 +1,4 @@
-import {makeConversation} from "./avito-conversation.js";
+import {makeConversation} from "./avito-conversation.js?v=2";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -84,9 +84,10 @@ export function makeAvitoInbox(React) {
           const existing=candidates.find(c=>c.id===row.candidateId)||findExisting(candidates,row.name);
           const role=selectedRoles[row.key]||inferAvitoRole(row.title);
           return h("article",{className:"avito-inbox-row",key:row.key},
-            h("h3",null,row.name), h("strong",null,row.title),
-            h("p",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
-            h("p",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста")),
+            h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+row.name,"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
+              h("strong",{className:"avito-response-name"},row.name), h("strong",null,row.title),
+              h("span",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
+              h("span",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста"))),
             h("div",{className:"toolbar"},
               !existing && h("select",{"aria-label":"Должность для "+row.name,value:role,onChange:e=>setSelectedRoles(prev=>({...prev,[row.key]:e.target.value}))},h("option",{value:""},"Выберите должность"),Object.entries(roles).map(([id,label])=>h("option",{key:id,value:id},label))),
               h("button",{className:"btn primary",disabled:!!busy || (!existing&&!role),onClick:()=>existing?open(existing):act(row,false,role)},existing?"Открыть карточку":"Добавить в проект"),
