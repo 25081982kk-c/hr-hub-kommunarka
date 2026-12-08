@@ -610,8 +610,8 @@ function ResponseInbox({avitoProps,hhAllowed,hhRequest,...manualProps}) {
   const [source, setSource] = te.useState(hhAllowed ? "hh" : "avito");
   return d.jsxs("section",{children:[
     d.jsx("nav",{className:"segmented","aria-label":"Источник откликов",children:[
-      ...(hhAllowed?[["hh","HH"]]:[]),["avito","Авито"],["file","Очередь из файла"]
+      ["hh","HH"],["avito","Авито"],["file","Очередь из файла"]
     ].map(([value,label])=>d.jsx("button",{type:"button","aria-pressed":source===value,className:source===value?"active":"",onClick:()=>setSource(value),children:label},value))}),
-    source==="hh"&&hhAllowed?d.jsx(HhInbox,{...manualProps,request:hhRequest}):source==="avito"?d.jsx(AvitoInbox,avitoProps):d.jsx(ManualInbox,manualProps)
+    source==="hh"?(hhAllowed?d.jsx(HhInbox,{...manualProps,request:hhRequest}):d.jsxs("section",{className:"response-inbox",children:[d.jsx("h1",{children:"Отклики HH"}),d.jsx("p",{role:"status",children:manualProps.demo?"HH недоступен в учебном режиме. Вернитесь в рабочий кабинет и войдите под аккаунтом владельца.":"Вы вошли под аккаунтом, у которого нет доступа к откликам HH. Выйдите из кабинета и войдите под аккаунтом владельца."})]})):source==="avito"?d.jsx(AvitoInbox,avitoProps):d.jsx(ManualInbox,manualProps)
   ]});
 }
