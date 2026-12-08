@@ -98,3 +98,7 @@
 .myday-training-deadlines time { font-weight: 600; }
 
 .medical-verification-fields{border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0;margin:6px 0 10px}.medical-verification-fields>legend{font-weight:600;padding:0 5px}
+
+.avito-inbox-row {border-bottom:1px solid #d9dedb;padding:1rem 0}
+.avito-inbox-row h3,.avito-inbox-row p {margin:.4rem 0}
+.avito-preview {white-space:pre-line;overflow-wrap:anywhere}
