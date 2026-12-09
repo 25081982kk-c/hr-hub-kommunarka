@@ -1,4 +1,4 @@
-import {makeConversation,overdue} from "./avito-conversation.js?v=4";
+import {makeConversation,overdue} from "./avito-conversation.js?v=5";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
