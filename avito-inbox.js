@@ -32,6 +32,18 @@ export function inferAvitoRole(title) {
 export function makeAvitoInbox(React) {
   const h = React.createElement;
   const Conversation = makeConversation(React);
+  function recommendation(item, selectedRole) {
+    const title = (item.title || "").toLowerCase();
+    const profiles = [
+      ["Повар", /повар|пицц[ае]м[еэ]йкер|су[- ]шеф/, "работу пиццамейкером", "В резюме указана работа на кухне.", "Расскажу, как проходит смена на кухне и как мы обучаем приготовлению пиццы."],
+      ["HR-тренер", /обучению и развитию|бизнес[- ]тренер|тренер.{0,20}персонал/, "работу HR-тренером", "Название резюме связано с обучением сотрудников. Уточните опыт наставничества на смене.", "У нас тренер помогает новичкам освоиться прямо на смене. Интересна ли вам такая работа в пиццерии?"],
+      ["Менеджер смены", /менеджер смены|начальник смены|администратор (ресторана|кафе|пиццерии)/, "работу менеджером смены", "В резюме указана должность, связанная с управлением сменой.", "Расскажу про команду, график и задачи менеджера на смене."]
+    ];
+    const match = profiles.find(([role,pattern]) => (!selectedRole || role === selectedRole) && pattern.test(title));
+    if (!match) return null;
+    const [, , job, reason, detail] = match;
+    return {reason, text:"Здравствуйте! Увидела ваше резюме «"+item.title+"» на Авито. Предлагаю "+job+" в «Додо Пицце» в Коммунарке. "+detail+" Если вам интересно, оставьте, пожалуйста, номер телефона и напишите, когда вам удобно созвониться. Можно продолжить и здесь, в чате."};
+  }
   function ResumeSelection({request}) {
     const [snapshot,setSnapshot] = React.useState(null);
     const [role,setRole] = React.useState("");
@@ -49,7 +61,7 @@ export function makeAvitoInbox(React) {
         .finally(()=>{if(active)setLoading(false);});
       return ()=>{active=false;};
     },[request,revision]);
-    const rows=(snapshot?.items || []).filter(item=>!role || item.roles.includes(role));
+    const rows=(snapshot?.items || []).filter(item=>!role || item.roles.includes(role)).map(item=>({item,offer:recommendation(item,role)})).sort((a,b)=>Number(Boolean(b.offer))-Number(Boolean(a.offer)));
     return h("section",{className:"response-inbox"},
       h("h1",null,"Новые анкеты · Коммунарка"),
       h("p",null,"Резюме Авито, обновлённые за последние 7 дней."),
@@ -60,8 +72,9 @@ export function makeAvitoInbox(React) {
       error && h("p",{role:"alert"},error),
       h("p",{role:"status"},loading?"Загружаем анкеты…":snapshot?"Анкет в подборке: "+rows.length:!error?"Первая подборка ещё не загружена.":""),
       snapshot && h("p",null,"Выгрузка Авито: "+formatTime.format(new Date(snapshot.updated))+" МСК"),
-      h("div",{className:"response-list"},rows.map(item=>h("article",{key:item.id,className:"response-card"},
+      h("div",{className:"response-list"},rows.map(({item,offer})=>h("article",{key:item.id,className:"response-card"},
         h("div",null,h("h3",null,item.title),h("p",null,[item.roles.join(" / "),item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
+        offer ? h("div",null,h("strong",null,"Стоит написать"),h("p",null,offer.reason),h("details",null,h("summary",null,"Текст для первого контакта"),h("textarea",{"aria-label":"Текст приглашения",defaultValue:offer.text,rows:5,onFocus:e=>e.target.select()}))) : h("p",null,"По названию совпадение не подтверждено."),
         h("a",{className:"btn",href:"https://www.avito.ru/"+encodeURIComponent(item.id),rel:"noopener noreferrer",target:"_blank"},"Открыть резюме на Авито")))));
   }
   return function AvitoInbox(props) {
