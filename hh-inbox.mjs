@@ -1,3 +1,5 @@
+import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=1";
+
 export const HH_VACANCIES = Object.freeze([
   {id:"140047819", title:"HR-тренер"},
   {id:"139549290", title:"Менеджер смены"}
@@ -24,6 +26,7 @@ export function collectHhCards(payloads,candidates,findExisting) {
 }
 export function createHhInbox(React, jsx){
   const h=jsx.jsx,j=jsx.jsxs;
+  const HhConversation=createHhConversation(React);
   return function HhInbox({request,candidates,busy,prepare,openCandidate,matchCandidate}){
     const [view,setView]=React.useState("responses");
     const [collectionId,setCollectionId]=React.useState(()=>{
@@ -48,6 +51,7 @@ export function createHhInbox(React, jsx){
       try{localStorage.setItem("kommunarka.hh.collection",match[1]);}catch{}
       setCollectionId(match[1]);setLinkError("");
     }
+    const [conversation,setConversation]=React.useState(null);
     const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState("pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
     async function refresh(){
@@ -112,6 +116,7 @@ export function createHhInbox(React, jsx){
       h("p",{children:"Неразобранные отклики загружаются автоматически. «Пропустить» меняет только список кабинета и не отправляет отказ. «Добавить в проект» открывает заполненную карточку для сохранения."}),
       j("div",{className:"response-tools",children:[
         btn(loading?"Обновляем…":"Обновить",refresh,loading||!!action),
+        h("a",{className:"btn",href:HH_RESPONSES_URL,target:"_blank",rel:"noopener noreferrer",children:"Открыть отклики на HH"}),
         updated&&h("small",{children:"Обновлено "+updated.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}),
         j("select",{"aria-label":"Вакансия HH",value:vacancy,onChange:e=>{setVacancy(e.target.value);setLimit(40);},children:[h("option",{value:"all",children:"Обе вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.id,children:v.title},v.id))]}),
         j("select",{"aria-label":"Статус отклика HH",value:filter,onChange:e=>{setFilter(e.target.value);setLimit(40);},children:[...Object.keys(statusLabels).map(s=>h("option",{value:s,children:statusLabels[s]+" · "+scoped.filter(r=>r.state===s).length},s)),h("option",{value:"all",children:"Все · "+scoped.length},"all")]}),
@@ -121,7 +126,11 @@ export function createHhInbox(React, jsx){
       actionError&&h("p",{role:"alert",children:actionError}),
       !results.length?h("p",{role:"status",children:loading?"Запрашиваем отклики у HH…":errors.length?"Часть откликов недоступна. Проверьте сообщение выше.":"В этой группе нет откликов."}):h("div",{className:"response-list",children:results.slice(0,limit).map(r=>j("article",{className:"response-card",children:[
         j("div",{children:[h("h3",{children:[r.name||"Имя не указано",ageLabel(r.age)].filter(Boolean).join(" · ")}),h("p",{children:[r.vacancy,r.resumeTitle,r.residence,dateLabel(r.date)].filter(Boolean).join(" · ")}),r.url&&h("a",{href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Резюме на HH"})]}),
-        h("div",{className:"response-actions",children:r.existing?btn("Открыть карточку",()=>openCandidate(r.existing)):r.skipped?btn("Вернуть на разбор",()=>decide(r,false),loading||!!action):j(jsx.Fragment,{children:[btn("Добавить в проект",()=>prepare(r),busy||!r.name,true),btn("Пропустить",()=>decide(r,true),loading||!!action)]})})
+        j("div",{className:"response-actions",children:[
+          h("button",{type:"button",className:"btn","aria-expanded":conversation===r.key,onClick:()=>setConversation(conversation===r.key?null:r.key),children:conversation===r.key?"Свернуть переписку":"Продолжить переписку"}),
+          r.existing?btn("Открыть карточку",()=>openCandidate(r.existing)):r.skipped?btn("Вернуть на разбор",()=>decide(r,false),loading||!!action):j(jsx.Fragment,{children:[btn("Добавить в проект",()=>prepare(r),busy||!r.name,true),btn("Пропустить",()=>decide(r,true),loading||!!action)]})
+        ]}),
+        conversation===r.key&&h(HhConversation,{row:r,onClose:()=>setConversation(null)})
       ]},r.key))}),
       results.length>limit&&btn("Показать ещё",()=>setLimit(limit+40))
     ]});
