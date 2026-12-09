@@ -32,7 +32,48 @@ export function inferAvitoRole(title) {
 export function makeAvitoInbox(React) {
   const h = React.createElement;
   const Conversation = makeConversation(React);
-  return function AvitoInbox({request, candidates, open, add, demo, findExisting, roles}) {
+  function ResumeSelection({request}) {
+    const [snapshot,setSnapshot] = React.useState(null);
+    const [role,setRole] = React.useState("");
+    const [error,setError] = React.useState("");
+    const [loading,setLoading] = React.useState(true);
+    const [revision,reload] = React.useReducer(n=>n+1,0);
+    React.useEffect(()=>{
+      let active=true;
+      setLoading(true); setError("");
+      request("list").then(result=>{
+        if(!Array.isArray(result?.records)) throw Error("Не удалось прочитать подборку.");
+        const record=result.records.find(row=>row.kind==="avitoResumeSelection" && row.id==="avito-local-resume-snapshot");
+        if(active) setSnapshot(record?.data || null);
+      }).catch(err=>{if(active)setError(err.message);})
+        .finally(()=>{if(active)setLoading(false);});
+      return ()=>{active=false;};
+    },[request,revision]);
+    const rows=(snapshot?.items || []).filter(item=>!role || item.roles.includes(role));
+    return h("section",{className:"response-inbox"},
+      h("h1",null,"Новые анкеты · Коммунарка"),
+      h("p",null,"Резюме Авито, обновлённые за последние 7 дней."),
+      h("div",{className:"response-tools"},
+        h("select",{"aria-label":"Профиль резюме Авито",value:role,onChange:e=>setRole(e.target.value)},
+          ["","Менеджер смены","HR-тренер","Повар"].map(value=>h("option",{key:value,value},value||"Все профили"))),
+        h("button",{className:"btn",onClick:reload,disabled:loading},"Обновить список")),
+      error && h("p",{role:"alert"},error),
+      h("p",{role:"status"},loading?"Загружаем анкеты…":snapshot?"Анкет в подборке: "+rows.length:!error?"Первая подборка ещё не загружена.":""),
+      snapshot && h("p",null,"Выгрузка Авито: "+formatTime.format(new Date(snapshot.updated))+" МСК"),
+      h("div",{className:"response-list"},rows.map(item=>h("article",{key:item.id,className:"response-card"},
+        h("div",null,h("h3",null,item.title),h("p",null,[item.roles.join(" / "),item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
+        h("a",{className:"btn",href:"https://www.avito.ru/"+encodeURIComponent(item.id),rel:"noopener noreferrer",target:"_blank"},"Открыть резюме на Авито")))));
+  }
+  return function AvitoInbox(props) {
+    const [view,setView]=React.useState("responses");
+    if(props.demo) return h(Responses,props);
+    return h(React.Fragment,null,
+      h("nav",{className:"response-tools","aria-label":"Раздел Авито"},
+        h("button",{className:"btn","aria-pressed":view==="responses",onClick:()=>setView("responses")},"Отклики Авито"),
+        h("button",{className:"btn","aria-pressed":view==="resumes",onClick:()=>setView("resumes")},"Новые анкеты · Коммунарка")),
+      view==="responses"?h(Responses,props):h(ResumeSelection,{request:props.request}));
+  };
+  function Responses({request, candidates, open, add, demo, findExisting, roles}) {
     const [rows, setRows] = React.useState([]);
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState("");
