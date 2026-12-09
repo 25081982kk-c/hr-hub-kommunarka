@@ -1,4 +1,4 @@
-import {makeConversation} from "./avito-conversation.js?v=2";
+import {makeConversation,overdue} from "./avito-conversation.js?v=4";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -78,6 +78,7 @@ export function makeAvitoInbox(React) {
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState("");
     const [opened, setOpened] = React.useState(null);
+    const [onlyOverdue,setOnlyOverdue]=React.useState(false);
     const [filter, setFilter] = React.useState("");
     const [limit, setLimit] = React.useState(25);
     const [busy, setBusy] = React.useState("");
@@ -111,7 +112,7 @@ export function makeAvitoInbox(React) {
       load();
       return () => {active = false;};
     }, [revision, demo, request]);
-    const available = rows.filter(row => !row.skipped && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase()));
+    const available = rows.filter(row => !row.skipped && (!onlyOverdue || overdue(row)) && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase()));
     async function act(row, skip, role) {
       if (busy) return;
       setBusy(row.key); setError("");
@@ -130,6 +131,7 @@ export function makeAvitoInbox(React) {
       h("div",{className:"page-heading"},h("div",null,h("h1",null,"Отклики"),h("p",null,"Авито · переписки за последние 6 месяцев"))),
       demo ? h("p",null,"Отклики доступны при рабочем входе.") : h(React.Fragment,null,
         h("div",{className:"toolbar"},h("input",{type:"search",value:filter,placeholder:"Имя или вакансия","aria-label":"Поиск по откликам",onChange:e=>{setFilter(e.target.value);setLimit(25);}}),
+          h("button",{type:"button",className:"btn","aria-pressed":onlyOverdue,onClick:()=>{setOnlyOverdue(!onlyOverdue);setLimit(25);}},"Без ответа больше 3 дней"),
           h("button",{className:"btn",disabled:loading || !!busy,onClick:refresh},"Обновить")),
         h("p",{role:"status"},loading ? "Загружаем переписки… Найдено: "+available.length : "Переписок в списке: "+available.length),
         error && h("p",{className:"error-banner",role:"alert"},error),
