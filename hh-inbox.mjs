@@ -25,6 +25,7 @@ export function collectHhCards(payloads,candidates,findExisting) {
 export function createHhInbox(React, jsx){
   const h=jsx.jsx,j=jsx.jsxs;
   return function HhInbox({request,candidates,busy,prepare,openCandidate,matchCandidate}){
+    const [view,setView]=React.useState("responses");
     const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState("pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
     async function refresh(){
@@ -63,8 +64,22 @@ export function createHhInbox(React, jsx){
     const rows=collectHhCards(payloads,candidates,matchCandidate), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
     const results=scoped.filter(r=>(filter==="all"||r.state===filter)&&[r.name,r.vacancy,r.residence,r.resumeTitle].some(value=>String(value||"").toLowerCase().includes(query.toLowerCase().trim())));
     const btn=(label,onClick,disabled=false,primary=false)=>h("button",{type:"button",className:primary?"btn primary":"btn",disabled,onClick,children:label});
+    const navigation=j("nav",{"aria-label":"Раздел HH",className:"segmented",children:[
+      ["responses","Отклики HH"],["local","Новые анкеты · Коммунарка"]
+    ].map(([id,label])=>h("button",{type:"button","aria-pressed":view===id,className:view===id?"active":"",onClick:()=>setView(id),children:label},id))});
+    if(view==="local")return j("section",{className:"response-inbox",children:[
+      navigation,h("h1",{children:"Новые анкеты · Коммунарка"}),
+      h("p",{children:"В подборке указаны должность, зарплатные ожидания и ссылка на резюме. Откройте резюме на HH, чтобы посмотреть условия доступа к контактам."}),
+      h("a",{className:"btn primary",target:"_blank",rel:"noopener noreferrer",href:"https://drive.google.com/drive/u/0/search?q=%D0%9D%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B0%D0%BD%D0%BA%D0%B5%D1%82%D1%8B%20HH%20%C2%B7%20%D0%9A%D0%BE%D0%BC%D0%BC%D1%83%D0%BD%D0%B0%D1%80%D0%BA%D0%B0",children:"Найти подборку в моём Google Диске"}),
+      h("h2",{children:"Поиск на HH за неделю"}),
+      j("div",{className:"response-tools",children:HH_VACANCIES.map(v=>{
+        const search=new URL("https://hh.ru/search/resume");
+        search.search=new URLSearchParams({area:"4302",relocation:"living",search_period:"7",order_by:"publication_time",text:v.title}).toString();
+        return h("a",{className:"btn",target:"_blank",rel:"noopener noreferrer",href:search.href,children:v.title},v.id);
+      })})
+    ]});
     return j("section",{className:"response-inbox",children:[
-      h("h1",{children:"Отклики HH"}),
+      navigation,h("h1",{children:"Отклики HH"}),
       h("p",{children:"Неразобранные отклики загружаются автоматически. «Пропустить» меняет только список кабинета и не отправляет отказ. «Добавить в проект» открывает заполненную карточку для сохранения."}),
       j("div",{className:"response-tools",children:[
         btn(loading?"Обновляем…":"Обновить",refresh,loading||!!action),
