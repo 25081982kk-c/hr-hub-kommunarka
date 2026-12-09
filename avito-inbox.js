@@ -81,28 +81,13 @@ export function makeAvitoInbox(React) {
         offer ? h("div",null,h("strong",null,"Стоит написать"),h("p",null,offer.reason),h("details",null,h("summary",null,"Текст для первого контакта"),h("textarea",{"aria-label":"Текст приглашения",key:offer.role,defaultValue:offer.text,rows:5,onFocus:e=>e.target.select()}))) : h("p",null,"По названию совпадение не подтверждено."),
         h("a",{className:"btn",href:"https://www.avito.ru/"+encodeURIComponent(item.id),rel:"noopener noreferrer",target:"_blank"},"Открыть резюме на Авито")))));
   }
-  return function AvitoInbox(props) {
-    const [view,setView]=React.useState("responses");
-    if(props.demo) return h(Responses,props);
-    return h(React.Fragment,null,
-      h("nav",{className:"response-tools","aria-label":"Раздел Авито"},
-        h("button",{className:"btn","aria-pressed":view==="responses",onClick:()=>setView("responses")},"Отклики Авито"),
-        h("button",{className:"btn","aria-pressed":view==="resumes",onClick:()=>setView("resumes")},"Новые анкеты · Коммунарка")),
-      view==="responses"?h(Responses,props):h(ResumeSelection,{request:props.request}));
-  };
-  function Responses({request, candidates, open, add, demo, findExisting, roles}) {
-    const [rows, setRows] = React.useState([]);
-    const [loading, setLoading] = React.useState(false);
-    const [error, setError] = React.useState("");
-    const [opened, setOpened] = React.useState(null);
+  const InboxState=React.createContext(null);
+  function Shell({request,demo,children,className}) {
+    const [rows,setRows]=React.useState([]);
+    const [loading,setLoading]=React.useState(false);
+    const [error,setError]=React.useState("");
     const [now,setNow]=React.useState(Date.now);
-    const [waitingOnly,setWaitingOnly]=React.useState(false);
     const handled=React.useRef(new Map());
-    const [onlyOverdue,setOnlyOverdue]=React.useState(false);
-    const [filter, setFilter] = React.useState("");
-    const [limit, setLimit] = React.useState(25);
-    const [busy, setBusy] = React.useState("");
-    const [selectedRoles, setSelectedRoles] = React.useState({});
     const [revision, refresh] = React.useReducer(n => n + 1, 0);
     React.useEffect(() => {
       if (demo) return;
@@ -138,8 +123,38 @@ export function makeAvitoInbox(React) {
       const clock=setInterval(()=>setNow(Date.now()),10000);
       return () => {active = false;clearTimeout(timer);clearInterval(clock);};
     }, [revision, demo, request]);
-    const waiting=rows.filter(row=>needsAttention(row,now));
-    const available = rows.filter(row => !row.skipped && (!waitingOnly || needsAttention(row,now)) && (!onlyOverdue || overdue(row)) && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase())).sort((a,b)=>Number(b.at)-Number(a.at));
+    const count=rows.filter(row=>needsAttention(row,now)).length;
+    return h(InboxState.Provider,{value:{rows,setRows,loading,error,setError,handled,refresh,count}},h("div",{className},children));
+  }
+  function Badge() {
+    const inbox=React.useContext(InboxState);
+    return inbox?.count ? h("b",{"aria-label":"Откликов в ожидании: "+inbox.count},inbox.count) : null;
+  }
+  AvitoInbox.Shell=Shell;
+  AvitoInbox.Badge=Badge;
+  return AvitoInbox;
+  function AvitoInbox(props) {
+    if (!React.useContext(InboxState)) return h(Shell,props,h(AvitoViews,props));
+    return h(AvitoViews,props);
+  }
+  function AvitoViews(props) {
+    const [view,setView]=React.useState("responses");
+    if(props.demo) return h(Responses,props);
+    return h(React.Fragment,null,
+      h("nav",{className:"response-tools","aria-label":"Раздел Авито"},
+        h("button",{className:"btn","aria-pressed":view==="responses",onClick:()=>setView("responses")},"Отклики Авито"),
+        h("button",{className:"btn","aria-pressed":view==="resumes",onClick:()=>setView("resumes")},"Новые анкеты · Коммунарка")),
+      view==="responses"?h(Responses,props):h(ResumeSelection,{request:props.request}));
+  };
+  function Responses({request, candidates, open, add, demo, findExisting, roles}) {
+    const {rows,setRows,loading,error,setError,handled,refresh}=React.useContext(InboxState);
+    const [opened, setOpened] = React.useState(null);
+    const [onlyOverdue,setOnlyOverdue]=React.useState(false);
+    const [filter, setFilter] = React.useState("");
+    const [limit, setLimit] = React.useState(25);
+    const [busy, setBusy] = React.useState("");
+    const [selectedRoles, setSelectedRoles] = React.useState({});
+    const available = rows.filter(row => !row.skipped && (!onlyOverdue || overdue(row)) && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase())).sort((a,b)=>Number(b.at)-Number(a.at));
     async function act(row, skip, role) {
       if (busy) return;
       setBusy(row.key); setError("");
@@ -159,8 +174,7 @@ export function makeAvitoInbox(React) {
       h("div",{className:"page-heading"},h("div",null,h("h1",null,"Отклики"),h("p",null,"Авито · переписки за последние 6 месяцев"))),
       demo ? h("p",null,"Отклики доступны при рабочем входе.") : h(React.Fragment,null,
         h("div",{className:"toolbar"},h("input",{type:"search",value:filter,placeholder:"Имя или вакансия","aria-label":"Поиск по откликам",onChange:e=>{setFilter(e.target.value);setLimit(25);}}),
-          h("button",{type:"button",className:"btn","aria-pressed":waitingOnly,onClick:()=>{setWaitingOnly(!waitingOnly);setOnlyOverdue(false);setLimit(25);}},"Без обработки более 10 минут · "+waiting.length),
-          h("button",{type:"button",className:"btn","aria-pressed":onlyOverdue,onClick:()=>{setWaitingOnly(false);setOnlyOverdue(!onlyOverdue);setLimit(25);}},"Без ответа больше 3 дней"),
+          h("button",{type:"button",className:"btn","aria-pressed":onlyOverdue,onClick:()=>{setOnlyOverdue(!onlyOverdue);setLimit(25);}},"Без ответа больше 3 дней"),
           h("button",{className:"btn",disabled:loading || !!busy,onClick:refresh},"Обновить")),
         h("p",{role:"status"},loading ? "Загружаем переписки… Найдено: "+available.length : "Переписок в списке: "+available.length),
         error && h("p",{className:"error-banner",role:"alert"},error),
@@ -170,7 +184,6 @@ export function makeAvitoInbox(React) {
           return h("article",{className:"avito-inbox-row",key:row.key},
             h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+row.name,"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
               h("strong",{className:"avito-response-name"},row.name), h("strong",null,row.title),
-              needsAttention(row,now) && h("strong",null,"Без обработки более 10 минут"),
               h("span",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
               h("span",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста"))),
             h("div",{className:"toolbar"},
