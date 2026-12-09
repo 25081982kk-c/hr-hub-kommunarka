@@ -55,6 +55,13 @@ export function suggestReply(message, previous) {
   const text = message.text.toLowerCase();
   if (/неактуаль|не актуаль|не интересно|не интересует|наш[её]л[аи]? работу|отказываюсь/.test(text)) return {key:"decline"};
   if (/перенес|перенос|перенести|не (?:с)?могу (?:прийти|подойти)|не получится (?:прийти|подойти)/.test(text)) return {key:"reschedule"};
+  const callTopic = /созвон|созван|позвон|перезвон|по телефону|набер[иё]те/;
+  const arrangingCall = callTopic.test(text) || (previous?.direction === "out" && callTopic.test(previous.text?.toLowerCase() || "") && /сегодня|завтра|утром|вечером|после \d|в \d|с \d/.test(text));
+  if (arrangingCall && !/не (?:могу |хочу |надо |нужно )?(?:созвон|звон|позвон|разговаривать)/.test(text)) {
+    const availability = /сегодня|завтра|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье|утром|вечером|\d{1,2}[:.]\d{2}|(?:в|после|до|с)\s+\d{1,2}\b/;
+    if (availability.test(text)) return {text:"Спасибо, передам коллеге, когда вам удобно созвониться."};
+    return {text:"Да, давайте сначала созвонимся. В какой день и в какое время вам удобно принять звонок?"};
+  }
   if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(text)) return {key:"address"};
   if (/зарплат|оплат|ставк|платите|платят/.test(text)) return {key:"pay"};
   if (/график|расписани|сколько (?:длится|часов) смена/.test(text)) return {key:"schedule"};
@@ -111,7 +118,7 @@ export function makeConversation(React) {
       }while(cursor);
     }
     const latest=history[history.length-1];
-    const useHistory=latest && !(Number(row.at)>Number(latest.at));
+    const useHistory=Boolean(latest);
     const reminder=useHistory && !busy && overdue(latest) ? followUp(row,history) : null;
     const suggestion=reminder || suggestReply(useHistory ? latest : row, useHistory ? history[history.length-2] : latest);
     const proposed=suggestion.text || templates[suggestion.key]?.[1];
