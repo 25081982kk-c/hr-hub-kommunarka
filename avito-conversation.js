@@ -22,6 +22,31 @@ const templates = {
   decline: ["Ответить на отказ кандидата", "Спасибо, что сообщили. Желаем вам удачи в поиске работы!"]
 };
 
+const stopFollowUp = /не актуаль|неактуаль|не интересует|не пишите|отказываюсь|наш[её]л[аи]? (?:другую )?работу|спасибо[, ]+пока нет|уже устроил|спасибо за подтверждение|до встречи|собеседование состоялось|вакансия закрыта|больше не рассматрива|вернусь с ответом|напишу сам|свяжусь сам/i;
+const alreadyReminded = /напомина|вам (?:ещ[её]|вс[её] ещё) (?:актуаль|удобно|интересно)|вакансия актуальна для вас|если вы ещё рассматриваете|удобно познакомиться с Ольгой/i;
+
+export function overdue(message, now = Date.now()) {
+  return message?.direction === "out" && message.type === "text" && Number(message.at) > 0 &&
+    now - Number(message.at)*1000 > 72*3600000 && !stopFollowUp.test(message.text) &&
+    !alreadyReminded.test(message.text);
+}
+
+function followUp(row, history) {
+  if (!history.length || history.some(m=>stopFollowUp.test(m.text))) return null;
+  const lastIncoming=history.findLastIndex(m=>m.direction==="in" && m.type!=="system");
+  if (history.slice(lastIncoming+1).some(m=>m.direction==="out" && alreadyReminded.test(m.text))) return null;
+  const topic=history.filter(m=>m.direction==="in" && m.type==="text").slice(-3).map(m=>m.text).join(" ");
+  let reason="На встрече с Ольгой можно посмотреть пиццерию и расспросить о том, как проходит рабочий день.";
+  if (/график|смены|совмещ|уч[её]б|выходн/i.test(topic)) reason="На встрече с Ольгой можно обсудить, какие смены вам подходят и получится ли совместить их с вашими планами.";
+  else if (/оплат|ставк|зарплат|доход/i.test(topic)) reason="Можно заранее обсудить ставку и как считается оплата за смену, чтобы вы решили, стоит ли приезжать.";
+  else if (/курьер/i.test(row.title)) reason="В пиццерии можно посмотреть, откуда курьеры забирают заказы, и обсудить с Ольгой район доставки.";
+  else if (/повар|пиццамейкер/i.test(row.title)) reason="Можно увидеть кухню в работе и узнать у Ольги, как проходит первая смена.";
+  else if (/кассир/i.test(row.title)) reason="В пиццерии можно посмотреть рабочее место кассира и узнать, как команда помогает в часы пик.";
+  else if (/менеджер|тренер/i.test(row.title)) reason="На встрече можно познакомиться с Ольгой и обсудить, за что вы будете отвечать в команде.";
+  const question=/заранее/.test(reason)?"Вам удобнее уточнить условия здесь?":"В какой день вам было бы удобно познакомиться с Ольгой?";
+  return {note:"Больше трёх дней без ответа. Проверьте договорённости и предложите следующий шаг.",text:"Здравствуйте! Если вы ещё рассматриваете работу в Коммунарке, будем рады познакомиться. "+reason+" "+question};
+}
+
 export function suggestReply(message, previous) {
   if (!message) return {note:"Выберите шаблон или напишите ответ вручную."};
   if (message.type === "system") return message.confirmed ? {key:"invite"} : {note:"Выберите шаблон по ситуации."};
@@ -87,7 +112,9 @@ export function makeConversation(React) {
     }
     const latest=history[history.length-1];
     const useHistory=latest && !(Number(row.at)>Number(latest.at));
-    const suggestion=suggestReply(useHistory ? latest : row, useHistory ? history[history.length-2] : latest);
+    const reminder=useHistory && !busy && overdue(latest) ? followUp(row,history) : null;
+    const suggestion=reminder || suggestReply(useHistory ? latest : row, useHistory ? history[history.length-2] : latest);
+    const proposed=suggestion.text || templates[suggestion.key]?.[1];
     const needsDetails=/\[(?:День и дата|время|ставка и период, до или после налогов|Условия премии, если предусмотрена\.)\]/i.test(draft);
     async function send(){
       const text=draft.trim();if(!text || needsDetails)return;
@@ -110,8 +137,8 @@ export function makeConversation(React) {
           h("option",{value:""},"Выбрать шаблон"),...Object.entries(templates).map(([key,[label]])=>h("option",{key,value:key},label)))),
       h("div",{className:"field"},h("strong",null,"Предлагаемый ответ"),
         suggestion.note && h("span",null,suggestion.note),
-        suggestion.key && h(React.Fragment,null,h("p",null,templates[suggestion.key][1]),
-          btn("Вставить предложенный ответ",()=>setDraft(templates[suggestion.key][1])))),
+        proposed && h(React.Fragment,null,h("p",null,proposed),
+          btn("Вставить предложенный ответ",()=>setDraft(proposed)))),
       h("label",{className:"field"},h("span",null,"Сообщение"),h("textarea",{value:draft,maxLength:1000,rows:3,onChange:e=>setDraft(e.target.value)})),
       needsDetails && h("p",{role:"status"},"Перед отправкой заполните поля в квадратных скобках."),
       btn("Отправить в Авито",()=>perform("send",send),!!busy||!draft.trim()||needsDetails),
