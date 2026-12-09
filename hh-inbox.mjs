@@ -7,6 +7,7 @@ export const HH_VACANCIES = Object.freeze([
 ]);
 export const HH_INBOX_FROM="2026-12-08T00:00:00+03:00";
 const archiveStart=Date.parse("2026-12-01T00:00:00+03:00");
+const pizzaVacancyId="139549308";
 const inboxStart=Date.parse(HH_INBOX_FROM);
 const statusLabels={pending:"На разборе",skipped:"Пропущен",added:"В проекте"};
 const resumeUrl=value=>/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i.test(String(value||""))?value:"";
@@ -19,7 +20,7 @@ function rank(s){return Date.parse(s)||0;}
 export function collectHhCards(payloads,candidates,findExisting,start=inboxStart) {
   const byKey=new Map();
   for(const vacancy of HH_VACANCIES)for(const row of payloads[vacancy.id]||[]){
-    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||""))||!(Date.parse(row.date)>=start))continue;
+    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||""))||!(Date.parse(row.date)>=(vacancy.id===pizzaVacancyId?archiveStart:start)))continue;
     const id=String(row.id),url=resumeUrl(row.url),name=String(row.name||"").trim();
     const notesId="Отклик HH: "+vacancy.id+"/"+id;
     const existing=candidates.find(c=>String(c.notes||"").split("\n").includes(notesId)||
@@ -87,7 +88,7 @@ export function createHhInbox(React, jsx){
       readLock.current=true;setLoading(true);
       try{
         const results=await Promise.allSettled(HH_VACANCIES.map(async v=>{
-          const r=await request("hhInbox",{vacancyId:v.id,includeHistory:history});
+          const r=await request("hhInbox",{vacancyId:v.id,includeHistory:history||v.id===pizzaVacancyId});
           if(!Array.isArray(r?.items))throw Error("Кабинет не получил список откликов.");
           return r.items;
         }));
@@ -126,13 +127,13 @@ export function createHhInbox(React, jsx){
     if(view==="local")return j("section",{className:"response-inbox",children:[navigation,h(LocalResumes,{request})]});
     return j("section",{className:"response-inbox",children:[
       navigation,h("h1",{children:"Отклики HH"}),
-      h("p",{children:history?"Поиск по папкам HH с 1 декабря 2026 г. Выберите кандидата и нажмите «Добавить в проект».":"Неразобранные отклики с 8 декабря 2026 г. включительно (МСК) загружаются автоматически. «Пропустить» не отправляет отказ, а «Добавить в проект» открывает карточку для сохранения."}),
+      h("p",{children:history?"Поиск по папкам HH с 1 декабря 2026 г. Выберите кандидата и нажмите «Добавить в проект».":"Отклики на пиццамейкера загружаются с 1 декабря по всем папкам HH. По другим вакансиям здесь показаны новые отклики с 8 декабря. «Пропустить» не отправляет отказ, а «Добавить в проект» открывает карточку для сохранения."}),
       j("div",{className:"response-tools",children:[
         btn(history?"Вернуться к новым откликам":"Найти кандидата с 1 декабря",()=>setHistory(!history),!!action),
         btn(loading?"Обновляем…":"Обновить",refresh,loading||!!action),
         h("a",{className:"btn",href:HH_RESPONSES_URL,target:"_blank",rel:"noopener noreferrer",children:"Открыть отклики на HH"}),
         updated&&h("small",{children:"Обновлено "+updated.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}),
-        j("select",{"aria-label":"Вакансия HH",value:vacancy,onChange:e=>{setVacancy(e.target.value);setLimit(40);},children:[h("option",{value:"all",children:"Все вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.id,children:v.title},v.id))]}),
+        j("select",{"aria-label":"Вакансия HH",value:vacancy,onChange:e=>{setVacancy(e.target.value);setFilter(history||e.target.value===pizzaVacancyId?"all":"pending");setQuery("");setLimit(40);},children:[h("option",{value:"all",children:"Все вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.id,children:v.title},v.id))]}),
         j("select",{"aria-label":"Статус отклика HH",value:filter,onChange:e=>{setFilter(e.target.value);setLimit(40);},children:[...Object.keys(statusLabels).map(s=>h("option",{value:s,children:statusLabels[s]+" · "+scoped.filter(r=>r.state===s).length},s)),h("option",{value:"all",children:"Все · "+scoped.length},"all")]}),
         h("input",{"aria-label":"Поиск в откликах HH",value:query,placeholder:"Поиск по имени или району",onChange:e=>{setQuery(e.target.value);setLimit(40);}})
       ]}),
