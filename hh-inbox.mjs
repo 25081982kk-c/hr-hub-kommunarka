@@ -2,8 +2,11 @@ import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=1"
 
 export const HH_VACANCIES = Object.freeze([
   {id:"140047819", title:"HR-тренер"},
-  {id:"139549290", title:"Менеджер смены"}
+  {id:"139549290", title:"Менеджер смены"},
+  {id:"139549308", title:"Пиццамейкер", projectRole:"pm"}
 ]);
+export const HH_INBOX_FROM="2026-12-08T00:00:00+03:00";
+const inboxStart=Date.parse(HH_INBOX_FROM);
 const statusLabels={pending:"На разборе",skipped:"Пропущен",added:"В проекте"};
 const resumeUrl=value=>/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i.test(String(value||""))?value:"";
 function ageLabel(age){
@@ -15,12 +18,12 @@ function rank(s){return Date.parse(s)||0;}
 export function collectHhCards(payloads,candidates,findExisting) {
   const byKey=new Map();
   for(const vacancy of HH_VACANCIES)for(const row of payloads[vacancy.id]||[]){
-    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||"")))continue;
+    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||""))||!(Date.parse(row.date)>=inboxStart))continue;
     const id=String(row.id),url=resumeUrl(row.url),name=String(row.name||"").trim();
     const notesId="Отклик HH: "+vacancy.id+"/"+id;
     const existing=candidates.find(c=>String(c.notes||"").split("\n").includes(notesId)||
       url&&String(c.notes||"").split("\n").includes("Резюме: "+url))||(name?findExisting(candidates,name):undefined);
-    byKey.set(vacancy.id+"/"+id,{...row,id,url,name,source:"hh.ru",vacancy:vacancy.title,key:vacancy.id+"/"+id,notesId,existing,state:existing?"added":row.skipped?"skipped":"pending"});
+    byKey.set(vacancy.id+"/"+id,{...row,id,url,name,source:"hh.ru",vacancy:vacancy.title,projectRole:vacancy.projectRole,key:vacancy.id+"/"+id,notesId,existing,state:existing?"added":row.skipped?"skipped":"pending"});
   }
   return [...byKey.values()].sort((a,b)=>rank(b.date)-rank(a.date)||b.id.localeCompare(a.id,"en",{numeric:true}));
 }
@@ -51,7 +54,7 @@ function createLocalResumes(React, jsx) {
       h("h1",{children:"Новые анкеты · Коммунарка"}),
       j("div",{className:"response-tools",children:[
         h("select",{"aria-label":"Вакансия для подбора",value:role,onChange:e=>setRole(e.target.value),children:[
-          h("option",{value:"",children:"Обе вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.title,children:v.title},v.id))
+          h("option",{value:"",children:"Все вакансии"}),...HH_VACANCIES.filter(v=>!v.projectRole).map(v=>h("option",{value:v.title,children:v.title},v.id))
         ]}),
         h("button",{type:"button",className:"btn",disabled:loading,onClick:refresh,children:"Обновить список"})
       ]}),
@@ -117,12 +120,12 @@ export function createHhInbox(React, jsx){
     if(view==="local")return j("section",{className:"response-inbox",children:[navigation,h(LocalResumes,{request})]});
     return j("section",{className:"response-inbox",children:[
       navigation,h("h1",{children:"Отклики HH"}),
-      h("p",{children:"Неразобранные отклики загружаются автоматически. «Пропустить» меняет только список кабинета и не отправляет отказ. «Добавить в проект» открывает заполненную карточку для сохранения."}),
+      h("p",{children:"Неразобранные отклики с 8 декабря 2026 г. включительно (МСК) загружаются автоматически. Более ранние отклики здесь не показываются. «Пропустить» не отправляет отказ, а «Добавить в проект» открывает карточку для сохранения."}),
       j("div",{className:"response-tools",children:[
         btn(loading?"Обновляем…":"Обновить",refresh,loading||!!action),
         h("a",{className:"btn",href:HH_RESPONSES_URL,target:"_blank",rel:"noopener noreferrer",children:"Открыть отклики на HH"}),
         updated&&h("small",{children:"Обновлено "+updated.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}),
-        j("select",{"aria-label":"Вакансия HH",value:vacancy,onChange:e=>{setVacancy(e.target.value);setLimit(40);},children:[h("option",{value:"all",children:"Обе вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.id,children:v.title},v.id))]}),
+        j("select",{"aria-label":"Вакансия HH",value:vacancy,onChange:e=>{setVacancy(e.target.value);setLimit(40);},children:[h("option",{value:"all",children:"Все вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.id,children:v.title},v.id))]}),
         j("select",{"aria-label":"Статус отклика HH",value:filter,onChange:e=>{setFilter(e.target.value);setLimit(40);},children:[...Object.keys(statusLabels).map(s=>h("option",{value:s,children:statusLabels[s]+" · "+scoped.filter(r=>r.state===s).length},s)),h("option",{value:"all",children:"Все · "+scoped.length},"all")]}),
         h("input",{"aria-label":"Поиск в откликах HH",value:query,placeholder:"Поиск по имени или району",onChange:e=>{setQuery(e.target.value);setLimit(40);}})
       ]}),
