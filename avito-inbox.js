@@ -130,6 +130,20 @@ export function makeAvitoInbox(React) {
     const inbox=React.useContext(InboxState);
     return inbox?.count ? h("b",{"aria-label":"Откликов в ожидании: "+inbox.count},inbox.count) : null;
   }
+  function Activity({month,role,demo}) {
+    const inbox = React.useContext(InboxState);
+    if(demo) return h("small",null,"Авито · учебный режим");
+    if(!inbox || inbox.error) return h("small",{role:"status"},"Статистика Авито временно недоступна");
+    if(inbox.loading && !inbox.rows.length) return h("small",null,"Загрузка статистики Авито…");
+    const rows = inbox.rows.filter(row => {
+      const time = Number(row.at)*1000;
+      return Number.isFinite(time) && time>0 && new Date(time+10800000).toISOString().startsWith(month) &&
+        (role==="all" || inferAvitoRole(row.title)===role);
+    });
+    return h("small",{title:"Диалоги по дате последнего события, московское время. Обновление каждую минуту."},
+      "Активные диалоги Авито · "+rows.length+" за месяц");
+  }
+  AvitoInbox.Activity=Activity;
   AvitoInbox.Shell=Shell;
   AvitoInbox.Badge=Badge;
   return AvitoInbox;
