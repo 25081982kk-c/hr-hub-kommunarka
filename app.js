@@ -1,4 +1,4 @@
-import { createHhInbox } from "./hh-inbox.mjs?v=7";
+import { createHhInbox } from "./hh-inbox.mjs?v=8-cook";
 import { makeAvitoInbox } from "./avito-inbox.js?v=resume-selection-1";
 import { createResponseInbox } from "./response-inbox.mjs?v=1";
 import { MessageHints, messageHints, phoneHint, focusMessageHint } from "./message-hints.js";
