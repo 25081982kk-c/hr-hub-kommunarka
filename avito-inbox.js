@@ -3,6 +3,11 @@ const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
 
+function needsAttention(row, now) {
+  const incoming = row.type === "system" ? row.confirmed : row.direction === "in";
+  return incoming && !row.skipped && !row.candidateId && Number(row.at) > 0 && now - Number(row.at) * 1000 > 600000;
+}
+
 function statusOf(row) {
   if (row.type === "system") return row.confirmed ? "Новый отклик" : "Событие Авито";
   if (row.type === "appCall") return "Звонок";
@@ -90,6 +95,9 @@ export function makeAvitoInbox(React) {
     const [loading, setLoading] = React.useState(false);
     const [error, setError] = React.useState("");
     const [opened, setOpened] = React.useState(null);
+    const [now,setNow]=React.useState(Date.now);
+    const [waitingOnly,setWaitingOnly]=React.useState(false);
+    const handled=React.useRef(new Map());
     const [onlyOverdue,setOnlyOverdue]=React.useState(false);
     const [filter, setFilter] = React.useState("");
     const [limit, setLimit] = React.useState(25);
@@ -99,6 +107,8 @@ export function makeAvitoInbox(React) {
     React.useEffect(() => {
       if (demo) return;
       let active = true;
+      let timer;
+      let initial=true;
       async function load() {
         setLoading(true); setError("");
         const all = new Map();
@@ -112,29 +122,35 @@ export function makeAvitoInbox(React) {
             for (const row of page.items) {
               if (!(Number(row.at) >= since)) continue;
               if (!all.has(row.key)) added++;
-              all.set(row.key, row);
+              const action=handled.current.get(row.key);
+              if (action && Number(row.at)<=action.at) all.set(row.key,{...row,...action});
+              else all.set(row.key,row);
             }
-            if (added || offset === 0) setRows([...all.values()]);
+            if (initial && (added || offset === 0)) setRows([...all.values()]);
             if (page.next !== null && page.next <= offset) throw new Error("Авито повторил страницу.");
             offset = page.next;
           }
+          if(active){setRows([...all.values()]);initial=false;}
         } catch (err) { if (active) setError(err.message); }
-        finally { if (active) setLoading(false); }
+        finally { if (active) {setLoading(false);timer=setTimeout(load,60000);} }
       }
       load();
-      return () => {active = false;};
+      const clock=setInterval(()=>setNow(Date.now()),10000);
+      return () => {active = false;clearTimeout(timer);clearInterval(clock);};
     }, [revision, demo, request]);
-    const available = rows.filter(row => !row.skipped && (!onlyOverdue || overdue(row)) && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase()));
+    const waiting=rows.filter(row=>needsAttention(row,now));
+    const available = rows.filter(row => !row.skipped && (!waitingOnly || needsAttention(row,now)) && (!onlyOverdue || overdue(row)) && (row.name+" "+row.title).toLowerCase().includes(filter.trim().toLowerCase())).sort((a,b)=>Number(b.at)-Number(a.at));
     async function act(row, skip, role) {
       if (busy) return;
       setBusy(row.key); setError("");
       try {
         if (skip) {
           await request("avitoSkip", {key:row.key});
+          handled.current.set(row.key,{skipped:true,at:Number(row.at)});
           setRows(list => list.map(item => item.key === row.key ? {...item, skipped:true} : item));
         } else {
           const candidate = await add(row,role);
-          if (candidate) open(candidate);
+          if (candidate) {handled.current.set(row.key,{candidateId:candidate.id,at:Number(row.at)});setRows(list=>list.map(item=>item.key===row.key?{...item,candidateId:candidate.id}:item));open(candidate);}
         }
       } catch (err) {setError(err.message);}
       finally {setBusy("");}
@@ -143,7 +159,8 @@ export function makeAvitoInbox(React) {
       h("div",{className:"page-heading"},h("div",null,h("h1",null,"Отклики"),h("p",null,"Авито · переписки за последние 6 месяцев"))),
       demo ? h("p",null,"Отклики доступны при рабочем входе.") : h(React.Fragment,null,
         h("div",{className:"toolbar"},h("input",{type:"search",value:filter,placeholder:"Имя или вакансия","aria-label":"Поиск по откликам",onChange:e=>{setFilter(e.target.value);setLimit(25);}}),
-          h("button",{type:"button",className:"btn","aria-pressed":onlyOverdue,onClick:()=>{setOnlyOverdue(!onlyOverdue);setLimit(25);}},"Без ответа больше 3 дней"),
+          h("button",{type:"button",className:"btn","aria-pressed":waitingOnly,onClick:()=>{setWaitingOnly(!waitingOnly);setOnlyOverdue(false);setLimit(25);}},"Без обработки более 10 минут · "+waiting.length),
+          h("button",{type:"button",className:"btn","aria-pressed":onlyOverdue,onClick:()=>{setWaitingOnly(false);setOnlyOverdue(!onlyOverdue);setLimit(25);}},"Без ответа больше 3 дней"),
           h("button",{className:"btn",disabled:loading || !!busy,onClick:refresh},"Обновить")),
         h("p",{role:"status"},loading ? "Загружаем переписки… Найдено: "+available.length : "Переписок в списке: "+available.length),
         error && h("p",{className:"error-banner",role:"alert"},error),
@@ -153,6 +170,7 @@ export function makeAvitoInbox(React) {
           return h("article",{className:"avito-inbox-row",key:row.key},
             h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+row.name,"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
               h("strong",{className:"avito-response-name"},row.name), h("strong",null,row.title),
+              needsAttention(row,now) && h("strong",null,"Без обработки более 10 минут"),
               h("span",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
               h("span",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста"))),
             h("div",{className:"toolbar"},
@@ -160,7 +178,7 @@ export function makeAvitoInbox(React) {
               h("button",{className:"btn primary",disabled:!!busy || (!existing&&!role),onClick:()=>existing?open(existing):act(row,false,role)},existing?"Открыть карточку":"Добавить в проект"),
               h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>setOpened(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
               !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>act(row,true,role)},"Пропустить")),
-            opened===row.key && h(Conversation,{key:row.key,row,request,onSent:text=>setRows(items=>items.map(item=>item.key===row.key?{...item,text,direction:"out",type:"text",at:Date.now()/1000}:item))}));
+            opened===row.key && h(Conversation,{key:row.key,row,request,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
         }),
         available.length>limit && h("button",{className:"btn",onClick:()=>setLimit(n=>n+25)},"Показать ещё")
       ));
