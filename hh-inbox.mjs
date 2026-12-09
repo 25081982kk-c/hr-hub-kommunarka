@@ -24,33 +24,53 @@ export function collectHhCards(payloads,candidates,findExisting) {
   }
   return [...byKey.values()].sort((a,b)=>rank(b.date)-rank(a.date)||b.id.localeCompare(a.id,"en",{numeric:true}));
 }
+function createLocalResumes(React, jsx) {
+  const h=jsx.jsx,j=jsx.jsxs;
+  return function LocalResumes({request}) {
+    const [rows,setRows]=React.useState([]);
+    const [role,setRole]=React.useState("");
+    const [generation,refresh]=React.useReducer(n=>n+1,0);
+    const [loading,setLoading]=React.useState(true),[error,setError]=React.useState("");
+    React.useEffect(()=>{
+      let active=true;
+      setLoading(true);setError("");
+      request("list").then(result=>{
+        if(!Array.isArray(result?.records))throw Error("Кабинет не получил список анкет.");
+        const unique=new Map();
+        for(const record of result.records){
+          const r=record.data;
+          if(record.kind==="hhLocalResume" && r && resumeUrl(r.url))unique.set(r.url,r);
+        }
+        if(active)setRows([...unique.values()].sort((a,b)=>rank(b.firstSeen)-rank(a.firstSeen)));
+      }).catch(e=>{if(active)setError(e.message||"Не удалось загрузить анкеты.");})
+        .finally(()=>{if(active)setLoading(false);});
+      return ()=>{active=false;};
+    },[request,generation]);
+    const visible=rows.filter(r=>!role||r.roles?.includes(role));
+    return j("section",{children:[
+      h("h1",{children:"Новые анкеты · Коммунарка"}),
+      j("div",{className:"response-tools",children:[
+        h("select",{"aria-label":"Вакансия для подбора",value:role,onChange:e=>setRole(e.target.value),children:[
+          h("option",{value:"",children:"Обе вакансии"}),...HH_VACANCIES.map(v=>h("option",{value:v.title,children:v.title},v.id))
+        ]}),
+        h("button",{type:"button",className:"btn",disabled:loading,onClick:refresh,children:"Обновить список"})
+      ]}),
+      error&&h("p",{role:"alert",children:error}),
+      h("p",{role:"status",children:loading?"Загружаем анкеты…":error?"":visible.length?"Анкет в подборке: "+visible.length:"Подходящих анкет в подборке пока нет."}),
+      h("div",{className:"response-list",children:visible.map(r=>j("article",{className:"response-card",children:[
+        j("div",{children:[h("h3",{children:r.title}),h("p",{children:[r.roles?.join(" / "),r.area,r.salary].filter(Boolean).join(" · ")}),
+          r.reason&&h("p",{children:r.reason}),h("small",{children:"В подборке с "+dateLabel(r.firstSeen)})]}),
+        h("a",{className:"btn",href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Открыть резюме на HH"})
+      ]},r.url))})
+    ]});
+  };
+}
 export function createHhInbox(React, jsx){
   const h=jsx.jsx,j=jsx.jsxs;
+  const LocalResumes=createLocalResumes(React,jsx);
   const HhConversation=createHhConversation(React);
   return function HhInbox({request,candidates,busy,prepare,openCandidate,matchCandidate}){
     const [view,setView]=React.useState("responses");
-    const [collectionId,setCollectionId]=React.useState(()=>{
-      const supplied=new URLSearchParams(location.hash.slice(1)).get("hhCollection");
-      const valid=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{20,100}$/.test(id);
-      if(valid(supplied)){
-        try{localStorage.setItem("kommunarka.hh.collection",supplied);}catch{}
-        return supplied;
-      }
-      try{
-        const saved=localStorage.getItem("kommunarka.hh.collection");
-        return valid(saved)?saved:"";
-      }catch{return "";}
-    });
-    const [documentUrl,setDocumentUrl]=React.useState("");
-    const [linkError,setLinkError]=React.useState("");
-    const collectionUrl=collectionId?"https://docs.google.com/document/d/"+collectionId+"/view":"";
-    function connectCollection(event){
-      event.preventDefault();
-      const match=documentUrl.trim().match(/^https:\/\/docs\.google\.com\/document\/d\/([A-Za-z0-9_-]{20,100})(?:[/?#].*)?$/);
-      if(!match){setLinkError("Введите ссылку на документ Google.");return;}
-      try{localStorage.setItem("kommunarka.hh.collection",match[1]);}catch{}
-      setCollectionId(match[1]);setLinkError("");
-    }
     const [conversation,setConversation]=React.useState(null);
     const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState("pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
@@ -90,27 +110,11 @@ export function createHhInbox(React, jsx){
     const rows=collectHhCards(payloads,candidates,matchCandidate), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
     const results=scoped.filter(r=>(filter==="all"||r.state===filter)&&[r.name,r.vacancy,r.residence,r.resumeTitle].some(value=>String(value||"").toLowerCase().includes(query.toLowerCase().trim())));
     const btn=(label,onClick,disabled=false,primary=false)=>h("button",{type:"button",className:primary?"btn primary":"btn",disabled,onClick,children:label});
-    const collectionButton=collectionUrl
-      ?h("a",{className:"btn primary",href:collectionUrl,target:"_blank",rel:"noopener noreferrer",children:"Новые анкеты · Коммунарка"})
-      :btn("Новые анкеты · Коммунарка",()=>setView("local"),false,true);
     const navigation=j("nav",{"aria-label":"Раздел HH",className:"response-tools",children:[
-      btn("Отклики HH",()=>setView("responses")),collectionButton,
-      btn("Поиск по району",()=>setView("local"))
+      btn("Отклики HH",()=>setView("responses"),false,view==="responses"),
+      btn("Новые анкеты · Коммунарка",()=>setView("local"),false,view==="local")
     ]});
-    if(view==="local")return j("section",{className:"response-inbox",children:[
-      navigation,h("h1",{children:"Новые анкеты · Коммунарка"}),
-      !collectionUrl&&j("form",{onSubmit:connectCollection,children:[
-        h("label",{children:["Ссылка на подборку Google Документов",h("input",{type:"url",required:true,value:documentUrl,onChange:e=>setDocumentUrl(e.target.value)})]}),
-        h("button",{className:"btn",type:"submit",children:"Сохранить на этом устройстве"}),
-        linkError&&h("p",{role:"alert",children:linkError})
-      ]}),
-      h("h2",{children:"Поиск на HH за неделю"}),
-      j("div",{className:"response-tools",children:HH_VACANCIES.map(v=>{
-        const search=new URL("https://hh.ru/search/resume");
-        search.search=new URLSearchParams({area:"4302",relocation:"living",search_period:"7",order_by:"publication_time",text:v.title}).toString();
-        return h("a",{className:"btn",target:"_blank",rel:"noopener noreferrer",href:search.href,children:v.title},v.id);
-      })})
-    ]});
+    if(view==="local")return j("section",{className:"response-inbox",children:[navigation,h(LocalResumes,{request})]});
     return j("section",{className:"response-inbox",children:[
       navigation,h("h1",{children:"Отклики HH"}),
       h("p",{children:"Неразобранные отклики загружаются автоматически. «Пропустить» меняет только список кабинета и не отправляет отказ. «Добавить в проект» открывает заполненную карточку для сохранения."}),
