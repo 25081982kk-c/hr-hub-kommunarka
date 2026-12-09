@@ -29,6 +29,28 @@ export function createHhInbox(React, jsx){
   const HhConversation=createHhConversation(React);
   return function HhInbox({request,candidates,busy,prepare,openCandidate,matchCandidate}){
     const [view,setView]=React.useState("responses");
+    const [collectionId,setCollectionId]=React.useState(()=>{
+      const supplied=new URLSearchParams(location.hash.slice(1)).get("hhCollection");
+      const valid=id=>typeof id==="string" && /^[a-zA-Z0-9_-]{20,100}$/.test(id);
+      if(valid(supplied)){
+        try{localStorage.setItem("kommunarka.hh.collection",supplied);}catch{}
+        return supplied;
+      }
+      try{
+        const saved=localStorage.getItem("kommunarka.hh.collection");
+        return valid(saved)?saved:"";
+      }catch{return "";}
+    });
+    const [documentUrl,setDocumentUrl]=React.useState("");
+    const [linkError,setLinkError]=React.useState("");
+    const collectionUrl=collectionId?"https://docs.google.com/document/d/"+collectionId+"/view":"";
+    function connectCollection(event){
+      event.preventDefault();
+      const match=documentUrl.trim().match(/^https:\/\/docs\.google\.com\/document\/d\/([A-Za-z0-9_-]{20,100})(?:[/?#].*)?$/);
+      if(!match){setLinkError("Введите ссылку на документ Google.");return;}
+      try{localStorage.setItem("kommunarka.hh.collection",match[1]);}catch{}
+      setCollectionId(match[1]);setLinkError("");
+    }
     const [conversation,setConversation]=React.useState(null);
     const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState("pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
@@ -68,13 +90,20 @@ export function createHhInbox(React, jsx){
     const rows=collectHhCards(payloads,candidates,matchCandidate), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
     const results=scoped.filter(r=>(filter==="all"||r.state===filter)&&[r.name,r.vacancy,r.residence,r.resumeTitle].some(value=>String(value||"").toLowerCase().includes(query.toLowerCase().trim())));
     const btn=(label,onClick,disabled=false,primary=false)=>h("button",{type:"button",className:primary?"btn primary":"btn",disabled,onClick,children:label});
-    const navigation=j("nav",{"aria-label":"Раздел HH",className:"segmented",children:[
-      ["responses","Отклики HH"],["local","Новые анкеты · Коммунарка"]
-    ].map(([id,label])=>h("button",{type:"button","aria-pressed":view===id,className:view===id?"active":"",onClick:()=>setView(id),children:label},id))});
+    const collectionButton=collectionUrl
+      ?h("a",{className:"btn primary",href:collectionUrl,target:"_blank",rel:"noopener noreferrer",children:"Новые анкеты · Коммунарка"})
+      :btn("Новые анкеты · Коммунарка",()=>setView("local"),false,true);
+    const navigation=j("nav",{"aria-label":"Раздел HH",className:"response-tools",children:[
+      btn("Отклики HH",()=>setView("responses")),collectionButton,
+      btn("Поиск по району",()=>setView("local"))
+    ]});
     if(view==="local")return j("section",{className:"response-inbox",children:[
       navigation,h("h1",{children:"Новые анкеты · Коммунарка"}),
-      h("p",{children:"В подборке указаны должность, зарплатные ожидания и ссылка на резюме. Откройте резюме на HH, чтобы посмотреть условия доступа к контактам."}),
-      h("a",{className:"btn primary",target:"_blank",rel:"noopener noreferrer",href:"https://drive.google.com/drive/u/0/search?q=%D0%9D%D0%BE%D0%B2%D1%8B%D0%B5%20%D0%B0%D0%BD%D0%BA%D0%B5%D1%82%D1%8B%20HH%20%C2%B7%20%D0%9A%D0%BE%D0%BC%D0%BC%D1%83%D0%BD%D0%B0%D1%80%D0%BA%D0%B0",children:"Найти подборку в моём Google Диске"}),
+      !collectionUrl&&j("form",{onSubmit:connectCollection,children:[
+        h("label",{children:["Ссылка на подборку Google Документов",h("input",{type:"url",required:true,value:documentUrl,onChange:e=>setDocumentUrl(e.target.value)})]}),
+        h("button",{className:"btn",type:"submit",children:"Сохранить на этом устройстве"}),
+        linkError&&h("p",{role:"alert",children:linkError})
+      ]}),
       h("h2",{children:"Поиск на HH за неделю"}),
       j("div",{className:"response-tools",children:HH_VACANCIES.map(v=>{
         const search=new URL("https://hh.ru/search/resume");
