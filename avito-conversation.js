@@ -6,6 +6,41 @@ export function phoneNumber(value) {
   return raw.startsWith("+") && /^[1-9]\d{7,14}$/.test(digits) ? "+"+digits : "";
 }
 
+const address = "Коммунарка, ул. Александры Монаховой, д. 21, стр. 1, ТД «Александрия», пиццерия «Додо Пицца»";
+const directions = "Подойдите к кассиру и скажите, что вы на собеседование к управляющей Ольге. Вас проводят.";
+const templates = {
+  invite: ["Пригласить на собеседование", "Здравствуйте! Спасибо за отклик. Приглашаем вас на собеседование в «Додо Пиццу» в Коммунарке. В какой день и во сколько после 13:00 вам удобно подойти?"],
+  address: ["Адрес и как пройти", "Мы находимся по адресу: " + address + ". " + directions],
+  confirm: ["Подтвердить встречу с Ольгой", "Спасибо за подтверждение! [День и дата] в [время] вас ждёт на собеседование управляющая Ольга. Адрес: " + address + ". " + directions + " До встречи!"],
+  reschedule: ["Перенести встречу", "Спасибо, что предупредили! Напишите, пожалуйста, в какой другой день и во сколько после 13:00 вам удобно подойти."],
+  time: ["Уточнить дату и время", "Подскажите, пожалуйста, какой день и время вам удобны для встречи в пиццерии?"],
+  commute: ["Уточнить дорогу", "Подскажите, пожалуйста, сколько времени у вас займёт дорога до нашей пиццерии на улице Александры Монаховой, 21, стр. 1?"],
+  schedule: ["Обсудить график", "Подскажите, пожалуйста, в какие дни и часы вы готовы работать? Мы сверим это с графиком смен."],
+  training: ["Выходные и обучение команды", "Готовы ли вы выходить в субботу или воскресенье, обучать стажёров и помогать команде в пиццерии в часы пик?"],
+  pay: ["Ответить об оплате", "По этой вакансии оплата — [ставка и период, до или после налогов]. [Условия премии, если предусмотрена.]"],
+  reminder: ["Напомнить о приглашении", "Здравствуйте! Подскажите, вам ещё удобно встретиться в «Додо Пицце» в Коммунарке? Если вакансия актуальна, напишите, пожалуйста, какой день и время вам подходят."],
+  decline: ["Ответить на отказ кандидата", "Спасибо, что сообщили. Желаем вам удачи в поиске работы!"]
+};
+
+export function suggestReply(message, previous) {
+  if (!message) return {note:"Выберите шаблон или напишите ответ вручную."};
+  if (message.type === "system") return message.confirmed ? {key:"invite"} : {note:"Выберите шаблон по ситуации."};
+  if (message.direction === "out") return {note:"Последнее сообщение отправили вы. Сейчас можно дождаться ответа кандидата."};
+  if (message.direction !== "in" || !message.text) return {note:"Посмотрите сообщение кандидата и выберите подходящий шаблон."};
+  const text = message.text.toLowerCase();
+  if (/неактуаль|не актуаль|не интересно|не интересует|наш[её]л[аи]? работу|отказываюсь/.test(text)) return {key:"decline"};
+  if (/перенес|перенос|перенести|не (?:с)?могу (?:прийти|подойти)|не получится (?:прийти|подойти)/.test(text)) return {key:"reschedule"};
+  if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(text)) return {key:"address"};
+  if (/зарплат|оплат|ставк|платите|платят/.test(text)) return {key:"pay"};
+  if (/график|расписани|сколько (?:длится|часов) смена/.test(text)) return {key:"schedule"};
+  if (/(?:приду|подойду|подтверждаю|буду на собеседовании)/.test(text) && !/[?]|не (?:приду|подойду|буду|подтверждаю)/.test(text)) return {key:"confirm",note:"Сверьте согласованные дату и время в переписке."};
+  if (/^(да|да, удобно|хорошо|согласен|согласна|подходит)[.! ]*$/.test(text.trim()) && previous?.direction==="out" && /собеседован|встреч|подойти/.test(previous.text?.toLowerCase()||"")) {
+    return {key:"time",note:"Кандидат согласен. Проверьте, выбраны ли день и время встречи."};
+  }
+  if (/собеседован|встрет|когда|удобно|готов.{0,8}подойти/.test(text)) return {key:"time"};
+  return {note:"Выберите шаблон под вопрос кандидата или напишите свой ответ."};
+}
+
 export function makeConversation(React) {
   const h=React.createElement;
   return function Conversation({row,request,onSent}) {
@@ -50,8 +85,12 @@ export function makeConversation(React) {
         if(!cursor)setContactNote(page.reason||"Номер недоступен.");
       }while(cursor);
     }
+    const latest=history[history.length-1];
+    const useHistory=latest && !(Number(row.at)>Number(latest.at));
+    const suggestion=suggestReply(useHistory ? latest : row, useHistory ? history[history.length-2] : latest);
+    const needsDetails=/\[(?:День и дата|время|ставка и период, до или после налогов|Условия премии, если предусмотрена\.)\]/i.test(draft);
     async function send(){
-      const text=draft.trim();if(!text)return;
+      const text=draft.trim();if(!text || needsDetails)return;
       if(sendKey.current?.text!==text)sendKey.current={text,id:crypto.randomUUID()};
       await call("send",{text,requestId:sendKey.current.id});
       setDraft("");sendKey.current=null;setNotice("Отправлено в Авито.");onSent(text);
@@ -66,8 +105,16 @@ export function makeConversation(React) {
         h("b",null,m.type==="system"?"Авито":m.direction==="out"?"Мы":row.name),
         " · "+new Date(m.at*1000).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК",
         h("br"),m.text||({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок"}[m.type]||"Вложение")))),
+      h("label",{className:"field"},h("span",null,"Шаблоны сообщений"),
+        h("select",{value:"",onChange:e=>{if(templates[e.target.value])setDraft(templates[e.target.value][1]);}},
+          h("option",{value:""},"Выбрать шаблон"),...Object.entries(templates).map(([key,[label]])=>h("option",{key,value:key},label)))),
+      h("div",{className:"field"},h("strong",null,"Предлагаемый ответ"),
+        suggestion.note && h("span",null,suggestion.note),
+        suggestion.key && h(React.Fragment,null,h("p",null,templates[suggestion.key][1]),
+          btn("Вставить предложенный ответ",()=>setDraft(templates[suggestion.key][1])))),
       h("label",{className:"field"},h("span",null,"Сообщение"),h("textarea",{value:draft,maxLength:1000,rows:3,onChange:e=>setDraft(e.target.value)})),
-      btn("Отправить в Авито",()=>perform("send",send),!!busy||!draft.trim()),
+      needsDetails && h("p",{role:"status"},"Перед отправкой заполните поля в квадратных скобках."),
+      btn("Отправить в Авито",()=>perform("send",send),!!busy||!draft.trim()||needsDetails),
       notice&&h("p",{role:"status"},notice),
       h("details",null,h("summary",null,"Перейти в мессенджер или SMS"),
         btn("Получить телефон из Авито",()=>perform("phone",contact),!!busy),
