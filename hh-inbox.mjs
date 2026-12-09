@@ -6,6 +6,7 @@ export const HH_VACANCIES = Object.freeze([
   {id:"139549308", title:"Пиццамейкер", projectRole:"pm"}
 ]);
 export const HH_INBOX_FROM="2026-12-08T00:00:00+03:00";
+const archiveStart=Date.parse("2026-12-01T00:00:00+03:00");
 const inboxStart=Date.parse(HH_INBOX_FROM);
 const statusLabels={pending:"На разборе",skipped:"Пропущен",added:"В проекте"};
 const resumeUrl=value=>/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i.test(String(value||""))?value:"";
@@ -15,10 +16,10 @@ function ageLabel(age){
 }
 function dateLabel(s){if(!s)return "";let d=new Date(s);return Number.isNaN(+d)?"":new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeZone:"Europe/Moscow"}).format(d);}
 function rank(s){return Date.parse(s)||0;}
-export function collectHhCards(payloads,candidates,findExisting) {
+export function collectHhCards(payloads,candidates,findExisting,start=inboxStart) {
   const byKey=new Map();
   for(const vacancy of HH_VACANCIES)for(const row of payloads[vacancy.id]||[]){
-    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||""))||!(Date.parse(row.date)>=inboxStart))continue;
+    if(!row||String(row.vacancyId)!==vacancy.id||!/^\d{1,25}$/.test(String(row.id||""))||!(Date.parse(row.date)>=start))continue;
     const id=String(row.id),url=resumeUrl(row.url),name=String(row.name||"").trim();
     const notesId="Отклик HH: "+vacancy.id+"/"+id;
     const existing=candidates.find(c=>String(c.notes||"").split("\n").includes(notesId)||
@@ -72,17 +73,21 @@ export function createHhInbox(React, jsx){
   const h=jsx.jsx,j=jsx.jsxs;
   const LocalResumes=createLocalResumes(React,jsx);
   const HhConversation=createHhConversation(React);
-  return function HhInbox({request,candidates,busy,prepare,openCandidate,matchCandidate}){
+  return function HhInbox(props){
+    const [history,setHistory]=React.useState(false);
+    return h(InboxPeriod,{...props,history,setHistory},String(history));
+  };
+  function InboxPeriod({request,candidates,busy,prepare,openCandidate,matchCandidate,history,setHistory}){
     const [view,setView]=React.useState("responses");
     const [conversation,setConversation]=React.useState(null);
-    const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState("pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
+    const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState(history?"all":"pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
     async function refresh(){
       if(readLock.current||writeLock.current)return;
       readLock.current=true;setLoading(true);
       try{
         const results=await Promise.allSettled(HH_VACANCIES.map(async v=>{
-          const r=await request("hhInbox",{vacancyId:v.id});
+          const r=await request("hhInbox",{vacancyId:v.id,includeHistory:history});
           if(!Array.isArray(r?.items))throw Error("Кабинет не получил список откликов.");
           return r.items;
         }));
@@ -95,6 +100,7 @@ export function createHhInbox(React, jsx){
     }
     React.useEffect(()=>{
       alive.current=true;refresh();
+      if(history)return ()=>{alive.current=false;};
       const timer=setInterval(()=>{if(!document.hidden)refresh();},120000);
       function resume(){if(!document.hidden)refresh();}
       document.addEventListener("visibilitychange",resume);
@@ -110,7 +116,7 @@ export function createHhInbox(React, jsx){
       } catch(e){if(alive.current)setActionError(e?.message||"Не удалось обновить отклик.");}
       finally{writeLock.current=false;if(alive.current)setAction("");}
     }
-    const rows=collectHhCards(payloads,candidates,matchCandidate), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
+    const rows=collectHhCards(payloads,candidates,matchCandidate,history?archiveStart:inboxStart), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
     const results=scoped.filter(r=>(filter==="all"||r.state===filter)&&[r.name,r.vacancy,r.residence,r.resumeTitle].some(value=>String(value||"").toLowerCase().includes(query.toLowerCase().trim())));
     const btn=(label,onClick,disabled=false,primary=false)=>h("button",{type:"button",className:primary?"btn primary":"btn",disabled,onClick,children:label});
     const navigation=j("nav",{"aria-label":"Раздел HH",className:"response-tools",children:[
@@ -120,8 +126,9 @@ export function createHhInbox(React, jsx){
     if(view==="local")return j("section",{className:"response-inbox",children:[navigation,h(LocalResumes,{request})]});
     return j("section",{className:"response-inbox",children:[
       navigation,h("h1",{children:"Отклики HH"}),
-      h("p",{children:"Неразобранные отклики с 8 декабря 2026 г. включительно (МСК) загружаются автоматически. Более ранние отклики здесь не показываются. «Пропустить» не отправляет отказ, а «Добавить в проект» открывает карточку для сохранения."}),
+      h("p",{children:history?"Поиск по папкам HH с 1 декабря 2026 г. Выберите кандидата и нажмите «Добавить в проект».":"Неразобранные отклики с 8 декабря 2026 г. включительно (МСК) загружаются автоматически. «Пропустить» не отправляет отказ, а «Добавить в проект» открывает карточку для сохранения."}),
       j("div",{className:"response-tools",children:[
+        btn(history?"Вернуться к новым откликам":"Найти кандидата с 1 декабря",()=>setHistory(!history),!!action),
         btn(loading?"Обновляем…":"Обновить",refresh,loading||!!action),
         h("a",{className:"btn",href:HH_RESPONSES_URL,target:"_blank",rel:"noopener noreferrer",children:"Открыть отклики на HH"}),
         updated&&h("small",{children:"Обновлено "+updated.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}),
