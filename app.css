@@ -114,3 +114,22 @@
 .channel-tools summary{cursor:pointer}
 .channel-avito{padding:0 13px 4px;display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap}
 .channel-avito small{font-size:11px}
+
+.first-day-grid {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr)); gap:12px; margin:12px 0 18px;
+}
+.first-day-card {
+  display:flex; flex-direction:column; gap:14px; padding:16px; min-width:0; text-align:left;
+  color:#213d34; background:white; border:1px solid #d6e3da; border-radius:16px; cursor:pointer;
+  overflow-wrap:anywhere; box-shadow:0 2px 8px #1846320b;
+}
+.first-day-card:hover,.first-day-card:focus-visible {border-color:#59876e; box-shadow:0 3px 12px #18463218}
+.first-day-person {display:flex;align-items:center;gap:12px}
+.first-day-person small,.first-day-action small,.first-day-action time {display:block;color:#52695c;font-size:.8rem}
+.first-day-person small {margin-top:3px}
+.first-day-face {width:46px;height:46px;flex:none;border-radius:50%;background:#e3eee4;color:#476d53}
+.first-day-face.tone-1 {background:#f9eada;color:#865839}
+.first-day-face.tone-2 {background:#ece6f2;color:#70577b}
+.first-day-face.tone-3 {background:#e4edf4;color:#4b6c83}
+.first-day-action {display:grid;gap:5px;align-content:start;flex:1;background:#f2f6f0;border-radius:10px;padding:10px 12px}
+.first-day-open {color:#315e46;font-size:.84rem;font-weight:600}
