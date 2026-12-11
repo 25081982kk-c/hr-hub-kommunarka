@@ -157,3 +157,19 @@
 .day-row .check-box{flex:none}.day-row .check-box[aria-pressed=true]{background:#35614a;color:white}
 .myday-plan .owner-task-row{gap:4px;padding:8px 0}
 @media(max-width:550px){.day-agenda{grid-template-columns:1fr}.day-group{padding:8px 10px}}
+
+section[aria-labelledby="myday-leads-title"]{padding:clamp(10px,2vw,16px)}
+section[aria-labelledby="myday-leads-title"] .myday-block-head{margin-bottom:6px;gap:8px;align-items:center}
+section[aria-labelledby="myday-leads-title"] .myday-block-head p{display:none}
+section[aria-labelledby="myday-leads-title"] .myday-goals{margin:6px 0;gap:5px}
+section[aria-labelledby="myday-leads-title"] .myday-goals button{min-height:36px;padding:5px 8px}
+section[aria-labelledby="myday-leads-title"] .daily-calls,section[aria-labelledby="myday-leads-title"] .myday-candidate-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:7px;align-items:start;margin:8px 0;padding:0;border:0;box-shadow:none}
+section[aria-labelledby="myday-leads-title"] .daily-calls>.section-head{grid-column:1/-1;margin:0;padding:4px 0}
+section[aria-labelledby="myday-leads-title"] .daily-call-row,section[aria-labelledby="myday-leads-title"] .myday-person{display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:3px;margin:0;padding:8px 10px;border:1px solid var(--line);border-left:3px solid var(--role-border,#769584);border-radius:8px;overflow-wrap:anywhere}
+.tracker-name{font:inherit;font-weight:700;text-align:left;color:inherit;padding:0;min-height:26px}
+.tracker-name:hover{text-decoration:underline}
+section[aria-labelledby="myday-leads-title"] .daily-call-row small,section[aria-labelledby="myday-leads-title"] .myday-person-head span{line-height:1.3;font-size:12px;margin:0}
+.tracker-call-head,.tracker-call-detail{min-width:0}.tracker-step{font-size:13px}.tracker-call-detail summary{cursor:pointer;font-size:12px;padding:3px 0}
+section[aria-labelledby="myday-leads-title"] .daily-call-row>.btn{padding:4px 9px;min-height:30px;width:auto;justify-self:start;font-size:12px}
+section[aria-labelledby="myday-leads-title"] .myday-person-head h3{font-size:14px;margin:0}
+section[aria-labelledby="myday-leads-title"] .myday-person p{font-size:13px;line-height:1.3;margin:2px 0 0}
