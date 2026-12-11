@@ -173,3 +173,9 @@ section[aria-labelledby="myday-leads-title"] .daily-call-row small,section[aria-
 section[aria-labelledby="myday-leads-title"] .daily-call-row>.btn{padding:4px 9px;min-height:30px;width:auto;justify-self:start;font-size:12px}
 section[aria-labelledby="myday-leads-title"] .myday-person-head h3{font-size:14px;margin:0}
 section[aria-labelledby="myday-leads-title"] .myday-person p{font-size:13px;line-height:1.3;margin:2px 0 0}
+
+.myday-plan > [aria-labelledby="myday-leads-title"] {background:#edf5ed;border-color:#cadcca}
+.myday-plan > [aria-labelledby="myday-search-title"] {background:#edf3fa;border-color:#cddbea}
+.myday-plan > [aria-labelledby="myday-team-title"] {background:#fcf3e8;border-color:#e9d8bf}
+.myday-plan .myday-block .day-agenda {margin-block:12px 0;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.myday-plan [aria-labelledby="myday-team-title"] > .card {margin-block:12px 0}
