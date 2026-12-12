@@ -1,3 +1,4 @@
+import {profileTitle} from "./profile-age.mjs";
 import {makeConversation,overdue} from "./avito-conversation.js?v=reply-help";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
@@ -77,7 +78,7 @@ export function makeAvitoInbox(React) {
       h("p",{role:"status"},loading?"Загружаем анкеты…":snapshot?"Анкет в подборке: "+rows.length:!error?"Первая подборка ещё не загружена.":""),
       snapshot && h("p",null,"Выгрузка Авито: "+formatTime.format(new Date(snapshot.updated))+" МСК"),
       h("div",{className:"response-list"},rows.map(({item,offer})=>h("article",{key:item.id,className:"response-card"},
-        h("div",null,h("h3",null,item.title),h("p",null,[offer.role,item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
+        h("div",null,h("h3",null,profileTitle(item.title,item.age)),h("p",null,[offer.role,item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
         offer ? h("div",null,h("strong",null,"Стоит написать"),h("p",null,offer.reason),h("details",null,h("summary",null,"Текст для первого контакта"),h("textarea",{"aria-label":"Текст приглашения",key:offer.role,defaultValue:offer.text,rows:5,onFocus:e=>e.target.select()}))) : h("p",null,"По названию совпадение не подтверждено."),
         h("a",{className:"btn",href:"https://www.avito.ru/"+encodeURIComponent(item.id),rel:"noopener noreferrer",target:"_blank"},"Открыть резюме на Авито")))));
   }
@@ -196,8 +197,8 @@ export function makeAvitoInbox(React) {
           const existing=candidates.find(c=>c.id===row.candidateId)||findExisting(candidates,row.name);
           const role=selectedRoles[row.key]||inferAvitoRole(row.title);
           return h("article",{className:"avito-inbox-row",key:row.key},
-            h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+row.name,"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
-              h("strong",{className:"avito-response-name"},row.name), h("strong",null,row.title),
+            h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+profileTitle(row.name,row.age),"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
+              h("strong",{className:"avito-response-name"},profileTitle(row.name,row.age)), h("strong",null,row.title),
               h("span",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
               h("span",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста"))),
             h("div",{className:"toolbar"},

@@ -1,3 +1,4 @@
+import {profileTitle} from "./profile-age.mjs";
 const labels = {pending:"На разборе",added:"В проекте",skipped:"Пропущен"};
 const keyName = name => String(name || "").normalize("NFKC").toLocaleLowerCase("ru").replaceAll("ё","е").trim().split(/\s+/).sort().join(" ");
 const plain = (v,n) => String(v ?? "").trim().slice(0,n);
@@ -93,7 +94,7 @@ export function createResponseInbox(React, jsx) {
         h("input",{"aria-label":"Поиск в откликах",placeholder:"Имя, вакансия или площадка",value:needle,onChange:e=>{setNeedle(e.target.value);setLimit(40);}})
       ]}),
       !shown.length?h("p",{children:"В этой группе пока нет откликов."}):h("div",{className:"response-list",children:shown.slice(0,limit).map(({row,existing,state})=>j("article",{className:"response-card",children:[
-        j("div",{children:[h("h3",{children:row.name+(row.age?" · "+row.age+" лет":"")}),h("p",{children:[row.source,row.vacancy,row.residence,row.date].filter(Boolean).join(" · ")}),row.url&&h("a",{href:row.url,target:"_blank",rel:"noopener noreferrer",children:"Открыть на площадке"})]}),
+        j("div",{children:[h("h3",{children:profileTitle(row.name,row.age)}),h("p",{children:[row.source,row.vacancy,row.residence,row.date].filter(Boolean).join(" · ")}),row.url&&h("a",{href:row.url,target:"_blank",rel:"noopener noreferrer",children:"Открыть на площадке"})]}),
         j("div",{className:"response-actions",children:[
           state==="added"?h("button",{className:"btn",type:"button",onClick:()=>openCandidate(existing),children:"Открыть карточку"}):state==="skipped"?h("button",{className:"btn",type:"button",onClick:()=>save(rows.map(x=>x.key===row.key?{...x,status:"pending"}:x)),children:"Вернуть на разбор"}):j(jsx.Fragment,{children:[
             h("button",{className:"btn primary",type:"button",disabled:busy,onClick:()=>prepare(row),children:"Добавить в проект"})," ",

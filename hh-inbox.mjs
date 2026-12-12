@@ -1,3 +1,4 @@
+import {profileTitle} from "./profile-age.mjs";
 import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=reply-help";
 
 export const HH_VACANCIES = Object.freeze([
@@ -11,10 +12,6 @@ const pizzaVacancyId="139549308";
 const inboxStart=Date.parse(HH_INBOX_FROM);
 const statusLabels={pending:"На разборе",skipped:"Пропущен",added:"В проекте"};
 const resumeUrl=value=>/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i.test(String(value||""))?value:"";
-function ageLabel(age){
-  const n=Number(age), tens=n%100, units=n%10;
-  return Number.isInteger(n)&&n>=14&&n<=100?n+" "+(tens>=11&&tens<=14?"лет":units===1?"год":units>=2&&units<=4?"года":"лет"):"";
-}
 function dateLabel(s){if(!s)return "";let d=new Date(s);return Number.isNaN(+d)?"":new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeZone:"Europe/Moscow"}).format(d);}
 function rank(s){return Date.parse(s)||0;}
 export function collectHhCards(payloads,candidates,findExisting,start=inboxStart) {
@@ -63,7 +60,7 @@ function createLocalResumes(React, jsx) {
       error&&h("p",{role:"alert",children:error}),
       h("p",{role:"status",children:loading?"Загружаем анкеты…":error?"":visible.length?"Анкет в подборке: "+visible.length:"Подходящих анкет в подборке пока нет."}),
       h("div",{className:"response-list",children:visible.map(r=>j("article",{className:"response-card",children:[
-        j("div",{children:[h("h3",{children:r.title}),h("p",{children:[r.roles?.join(" / "),r.area,r.salary].filter(Boolean).join(" · ")}),
+        j("div",{children:[h("h3",{children:profileTitle(r.title,r.age)}),h("p",{children:[r.roles?.join(" / "),r.area,r.salary].filter(Boolean).join(" · ")}),
           r.reason&&h("p",{children:r.reason}),h("small",{children:"В подборке с "+dateLabel(r.firstSeen)})]}),
         h("a",{className:"btn",href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Открыть резюме на HH"})
       ]},r.url))})
@@ -140,7 +137,7 @@ export function createHhInbox(React, jsx){
       errors.length>0&&h("p",{role:"alert",children:errors.join(" ")}),
       actionError&&h("p",{role:"alert",children:actionError}),
       !results.length?h("p",{role:"status",children:loading?"Запрашиваем отклики у HH…":errors.length?"Часть откликов недоступна. Проверьте сообщение выше.":"В этой группе нет откликов."}):h("div",{className:"response-list",children:results.slice(0,limit).map(r=>j("article",{className:"response-card",children:[
-        j("div",{children:[h("h3",{children:[r.name||"Имя не указано",ageLabel(r.age)].filter(Boolean).join(" · ")}),h("p",{children:[r.vacancy,r.resumeTitle,r.residence,dateLabel(r.date)].filter(Boolean).join(" · ")}),r.url&&h("a",{href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Резюме на HH"})]}),
+        j("div",{children:[h("h3",{children:profileTitle(r.name||"Имя не указано",r.age)}),h("p",{children:[r.vacancy,r.resumeTitle,r.residence,dateLabel(r.date)].filter(Boolean).join(" · ")}),r.url&&h("a",{href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Резюме на HH"})]}),
         j("div",{className:"response-actions",children:[
           h("button",{type:"button",className:"btn","aria-expanded":conversation===r.key,onClick:()=>setConversation(conversation===r.key?null:r.key),children:conversation===r.key?"Свернуть переписку":"Продолжить переписку"}),
           r.existing?btn("Открыть карточку",()=>openCandidate(r.existing)):r.skipped?btn("Вернуть на разбор",()=>decide(r,false),loading||!!action):j(jsx.Fragment,{children:[btn("Добавить в проект",()=>prepare(r),busy||!r.name,true),btn("Пропустить",()=>decide(r,true),loading||!!action)]})
