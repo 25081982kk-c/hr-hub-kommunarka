@@ -183,3 +183,20 @@ section[aria-labelledby="myday-leads-title"] .myday-person p{font-size:13px;line
 .residence-docs ul{padding-left:20px;margin:8px 0}
 .residence-docs li::marker{color:#d45b07}
 .residence-docs p{margin:0 0 12px}
+.pt-plan{font-size:14px;line-height:1.45;color:#30343b}
+.pt-plan h3,.pt-plan h4{margin:0 0 8px}
+.pt-plan p,.pt-plan ol{margin:6px 0 12px}
+.pt-plan ol{padding-left:20px}
+.pt-station{border:1px solid #e2dcec;border-radius:12px;margin:9px 0;background:white;overflow:hidden}
+.pt-station summary{display:flex;align-items:center;gap:8px;padding:14px 12px;cursor:pointer;font-weight:700;list-style:none}
+.pt-station summary:before{content:"›";font-size:20px;line-height:1;color:#74419c}
+.pt-station[open] summary:before{transform:rotate(90deg)}
+.pt-station[open] summary{background:#f6f0ff}
+.pt-station summary b{margin-left:auto;white-space:nowrap;color:#60388c}
+.pt-station section,.pt-station>.field,.pt-station>p{padding:14px;margin:0;border-top:1px solid #eee}
+.pt-skill{display:flex;align-items:flex-start;gap:10px;padding:10px 0;cursor:pointer;border-top:1px solid #eee}
+.pt-skill input[type=checkbox]{width:18px;height:18px;margin:1px 0;flex:none;accent-color:#74419c}
+.pt-skill:has(:checked){color:#226549}
+.pt-review{padding:10px;background:#f3f7f6;border-radius:8px}
+.pt-review strong{display:block}
+.pt-safe{color:#795028}
