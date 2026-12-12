@@ -1,3 +1,4 @@
+import {profileTitle} from "./profile-age.mjs";
 export const DODO_INBOX = "https://officemanager.dodois.io/OfficeManager/Applicants/Inbox";
 
 export function createDodoInbox(jsx) {
@@ -10,7 +11,7 @@ export function createDodoInbox(jsx) {
       rows.length ? jsx.jsx("div",{className:"response-list",children:rows.map(row=>{
         const existing=matchCandidate(candidates,row.name);
         return jsx.jsxs("article",{className:"response-card",children:[
-          jsx.jsxs("div",{children:[jsx.jsx("h3",{children:row.name}),jsx.jsx("p",{children:[row.vacancy,row.date,row.contact].filter(Boolean).join(" · ")})]}),
+          jsx.jsxs("div",{children:[jsx.jsx("h3",{children:profileTitle(row.name,row.age)}),jsx.jsx("p",{children:[row.vacancy,row.date,row.contact].filter(Boolean).join(" · ")})]}),
           jsx.jsx("button",{type:"button",disabled:busy,className:"btn secondary",
             onClick:()=>existing?openCandidate(existing):prepare({...row,source:"Анкеты Додо"}),
             children:existing?"Открыть карточку":"Добавить в проект"})
