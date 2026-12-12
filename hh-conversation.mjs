@@ -1,4 +1,4 @@
-import {phoneNumber, conversationReply, incompleteReply} from "./avito-conversation.js?v=reply-help";
+import {phoneNumber, conversationReply, incompleteReply} from "./avito-conversation.js?v=context";
 
 export const HH_RESPONSES_URL="https://hh.ru/employer/vacancyresponses";
 const hhResume=/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i;
@@ -61,7 +61,7 @@ export function createHhConversation(React){
       h("label",{className:"field"},h("span",null,"Переписка HH"),
         h("textarea",{value:pasted,rows:3,maxLength:12000,placeholder:"Мы: В какие дни вам удобно работать?\nКандидат: Могу в выходные.",onChange:e=>setPasted(e.target.value)})),
       h("small",null,available.length?"Используем доступные сообщения. Вставленный текст заменит их для подсказки.":"Вставьте сообщения из HH, каждое с новой строки. Свои начинайте с «Мы:». Без текста предлагаем первый ответ по вакансии."),
-      h("div",{className:"field"},h("strong",null,"Предлагаемый ответ"),
+      h("div",{className:"field"},h("strong",null,advice.text?"Предлагаемый ответ":"Что делать дальше"),
         advice.note && h("span",null,advice.note),
         advice.text && h("p",null,advice.text),
         advice.text && button("Вставить предложенный ответ",()=>{setDraft(advice.text);setStatus("");})),
