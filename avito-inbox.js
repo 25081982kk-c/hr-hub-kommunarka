@@ -1,5 +1,5 @@
 import {profileTitle} from "./profile-age.mjs";
-import {makeConversation,overdue} from "./avito-conversation.js?v=context";
+import {makeConversation,overdue} from "./avito-conversation.js?v=hr-bot";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -117,7 +117,20 @@ export function makeAvitoInbox(React) {
             offset = page.next;
           }
           if(active){setRows([...all.values()]);initial=false;}
-        } catch (err) { if (active) setError(err.message); }
+        } catch (err) {
+          if (!active) return;
+          if (all.size) {
+            setRows(old => {
+              const merged = new Map(old.map(row => [row.key,row]));
+              for (const [key,row] of all) {
+                const current = merged.get(key);
+                if (!current || Number(row.at)>Number(current.at)) merged.set(key,row);
+              }
+              return [...merged.values()];
+            });
+          }
+          setError("Список обновлён частично. Загружено переписок: "+all.size+". "+err.message);
+        }
         finally { if (active) {setLoading(false);timer=setTimeout(load,60000);} }
       }
       load();
@@ -164,6 +177,11 @@ export function makeAvitoInbox(React) {
   function Responses({request, candidates, open, add, demo, findExisting, roles}) {
     const {rows,setRows,loading,error,setError,handled,refresh}=React.useContext(InboxState);
     const [opened, setOpened] = React.useState(null);
+    const [showAdvice, setShowAdvice] = React.useState(false);
+    function openChat(key, advice = false) {
+      setShowAdvice(advice);
+      setOpened(key);
+    }
     const [onlyOverdue,setOnlyOverdue]=React.useState(false);
     const [filter, setFilter] = React.useState("");
     const [limit, setLimit] = React.useState(25);
@@ -197,16 +215,17 @@ export function makeAvitoInbox(React) {
           const existing=candidates.find(c=>c.id===row.candidateId)||findExisting(candidates,row.name);
           const role=selectedRoles[row.key]||inferAvitoRole(row.title);
           return h("article",{className:"avito-inbox-row",key:row.key},
-            h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+profileTitle(row.name,row.age),"aria-expanded":opened===row.key,onClick:()=>setOpened(row.key)},
+            h("button",{type:"button",className:"avito-response-summary","aria-label":"Открыть переписку с "+profileTitle(row.name,row.age),"aria-expanded":opened===row.key,onClick:()=>openChat(row.key)},
               h("strong",{className:"avito-response-name"},profileTitle(row.name,row.age)), h("strong",null,row.title),
               h("span",null,statusOf(row),row.at ? " · "+formatTime.format(new Date(row.at*1000))+" МСК" : ""),
               h("span",{className:"avito-preview"},row.text || ({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок",file:"Файл"}[row.type] || "Сообщение без текста"))),
             h("div",{className:"toolbar"},
               !existing && h("select",{"aria-label":"Должность для "+row.name,value:role,onChange:e=>setSelectedRoles(prev=>({...prev,[row.key]:e.target.value}))},h("option",{value:""},"Выберите должность"),Object.entries(roles).map(([id,label])=>h("option",{key:id,value:id},label))),
               h("button",{className:"btn primary",disabled:!!busy || (!existing&&!role),onClick:()=>existing?open(existing):act(row,false,role)},existing?"Открыть карточку":"Добавить в проект"),
-              h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>setOpened(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
+              h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>openChat(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
+              opened!==row.key && h("button",{type:"button",className:"btn",onClick:()=>openChat(row.key,true)},"HR-бот · Предложить ответ"),
               !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>act(row,true,role)},"Пропустить")),
-            opened===row.key && h(Conversation,{key:row.key,row,request,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
+            opened===row.key && h(Conversation,{key:row.key,row,request,showAdvice,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
         }),
         available.length>limit && h("button",{className:"btn",onClick:()=>setLimit(n=>n+25)},"Показать ещё")
       ));

@@ -159,7 +159,28 @@ function waitingForCandidate(text) {
   return "Последнее сообщение от вас. Дождитесь ответа.";
 }
 
-export function conversationReply(row, history) {
+export function avitoQuestions(row, answers, first) {
+  const questions = [];
+  const location = row.residence || /живу |проживаю |район |метро |коммунарк|потапово|ольховая|рядом|пешком|до вас|минут/.test(answers);
+  const partTime = /подработ|совмещ|неполный день/.test(answers) && !/не (?:ищу )?подработ/.test(answers);
+  const fullTime = /постоянн|полную занятость|полный день/.test(answers);
+  const fiveDays = /(?:5|пять)\s*(?:рабочих )?(?:дн|[\/х]2)|пятиднев/.test(answers);
+  const days = /будн|выходн|суббот|воскресен|понедельник|вторник|сред[уа]|четверг|пятниц|ежедневно|каждый день/.test(answers);
+  const hours = /вечер|утр[оа]|после \d|с \d|\d+:\d+|\d+\s*час/.test(answers);
+  if (!location) questions.push("В каком районе вы живёте или какое метро к вам ближе?");
+  else if (!/коммунарк|рядом|пешком|минут|до вас|дорога.{0,15}час/.test(answers+" "+(row.residence||"").toLowerCase()))
+    questions.push("Сколько времени займёт дорога до пиццерии в Коммунарке?");
+  if (partTime) {
+    if (!days || !hours) questions.push(days ? "В какие часы вы можете работать?" : hours ? "В какие дни вы можете работать?" : "В какие дни и часы вам удобно работать?");
+  } else if (!fiveDays) {
+    questions.push(fullTime ? "Вам подходит работа пять дней в неделю?" : "Вы ищете подработку или постоянную работу пять дней в неделю?");
+  }
+  if (!questions.length) return {note:"Сверьте дорогу и занятость с условиями вакансии.",text:"Спасибо за ответы! Мы их рассмотрим и сообщим вам наше решение."};
+  const intro = first ? "Здравствуйте! Спасибо за отклик в «Додо Пиццу» в Коммунарке. Всему научим!" : "Спасибо за ответ!";
+  return {note:"Уточнить условия работы",text:[intro,...questions].join(" ")};
+}
+
+export function conversationReply(row, history, ask = firstQuestions) {
   const messages = history.filter(message => !isServiceEvent(message));
   const incoming = messages.filter(message => message.direction === "in" && message.type === "text");
   if (incoming.some(message => noContact.test(message.text)))
@@ -168,7 +189,7 @@ export function conversationReply(row, history) {
   if (!last) {
     if (history.length && !history.some(m => m.confirmed || /кандидат откликнул|новый отклик/i.test(m.text)))
       return {note:"Видно только уведомление площадки. Проверьте переписку перед ответом.",stop:true};
-    return firstQuestions(row,"",true);
+    return ask(row,"",true);
   }
   const meeting = meetingContext(messages);
   const booked = meeting === "booked";
@@ -221,7 +242,7 @@ export function conversationReply(row, history) {
   const agreed = /встреч|собеседован|подойти/i.test(previous?.text||"");
   if (agreed && /завтра|сегодня|в \d|после \d|\d:\d|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье/.test(topic))
     return {note:"Кандидат предложил время. Сверьте его с расписанием.",text:"Спасибо! Проверю, свободно ли это время, и напишу вам здесь."};
-  if (/без опыта|опыта нет|нет опыта/.test(topic))
+  if (ask === firstQuestions && /без опыта|опыта нет|нет опыта/.test(topic))
     return {note:"Первый опыт работы · обсудить задачи",text:"Спасибо, что рассказали! Давайте обсудим, с чего можно начать в пиццерии. Что вам интереснее всего освоить в первые смены?"};
   if (/вакансия (?:ещ[её] )?актуальна|ещ[её] (?:ищете|набираете)/.test(topic))
     return {note:"Проверьте, открыт ли набор на эту роль.",text:"Здравствуйте! Спасибо за интерес к работе в Коммунарке. [Укажите, открыт ли набор и какие смены доступны.]"};
@@ -233,29 +254,40 @@ export function conversationReply(row, history) {
     return {note:"Вопрос требует проверки. Уточните детали у управляющей.",text:"Спасибо за вопрос! Уточню детали у управляющей и отвечу вам здесь."};
   if (previous && /^(да|нет|хорошо|понятно|спасибо|ок)[.! ]*$/.test(topic))
     return {note:"Короткий ответ. Проверьте предыдущий вопрос, прежде чем продолжать."};
-  return firstQuestions(row,answers,!previous);
+  return ask(row,answers,!previous);
 }
 
 export function makeConversation(React) {
   const h=React.createElement;
-  return function Conversation({row,request,onSent}) {
+  return function Conversation({row,request,onSent,showAdvice}) {
+    const [ready,setReady]=React.useState(false);
     const [history,setHistory]=React.useState([]),[next,setNext]=React.useState(null);
     const [draft,setDraft]=React.useState(""),[notice,setNotice]=React.useState("");
     const [busy,setBusy]=React.useState(""), lock=React.useRef(false), id=React.useRef(null);
     const [phone,setPhone]=React.useState(""),[contactNote,setContactNote]=React.useState("");
     const [maxLink,setMaxLink]=React.useState("");
     const panel=React.useRef(null);
+    const botPanel=React.useRef(null);
+    const focusAdvice=React.useRef(showAdvice);
+    React.useEffect(()=>{
+      if (ready && focusAdvice.current) {
+        botPanel.current?.scrollIntoView({block:"center"});
+        focusAdvice.current=false;
+      }
+    },[ready]);
     React.useEffect(()=>{panel.current?.scrollIntoView({block:"nearest"});},[row.key]);
     const sendKey=React.useRef(null);
     const call=(mode,extra={})=>request("avitoInbox",{mode,chatId:row.chatId,proof:row.proof,...extra});
     async function load(offset=0) {
+      setReady(false);
       const result=await call("history",{offset});
       setHistory(old=>{
         const merged=new Map((offset?old:[]).map(m=>[m.id,m]));
         for(const m of result.messages) merged.set(m.id,m);
         return [...merged.values()].sort((a,b)=>a.at-b.at);
       });
-      setNext(result.next);
+      setNext(result.next ?? null);
+      setReady(true);
     }
     async function perform(label,fn){
       if(lock.current)return;
@@ -282,10 +314,17 @@ export function makeConversation(React) {
     }
     const latest=history.findLast(message => !isServiceEvent(message));
     const context=history.length ? history : [row];
-    const advice=conversationReply(row,context);
+    const advice=conversationReply(row,context,avitoQuestions);
+    const lastEvent=context.at(-1);
+    const unsupported=isServiceEvent(lastEvent) && !lastEvent.confirmed && !/кандидат откликнул|новый отклик/i.test(lastEvent.text||"");
+    const stale=Number(row.at)>Number(lastEvent.at);
+    const reviewRequired=!ready || next!==null || unsupported || stale;
+    const reviewNote=!ready || stale ? "Обновите переписку для анализа." :
+      next!==null ? "Нажмите «Ранее», чтобы загрузить всю историю." :
+      "Последнее событие Авито не содержит текста. Проверьте его в мессенджере.";
     const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
-    const suggestion=busy ? {note:"Обновляем диалог…"} : reminder || advice;
-    const proposed=suggestion.text;
+    const suggestion=busy ? {note:"Обновляем диалог…"} : reviewRequired ? {note:reviewNote} : reminder || advice;
+    const proposed=suggestion.stop ? null : suggestion.text;
     const needsDetails=incompleteReply(draft);
     async function send(){
       const text=draft.trim();if(!text || needsDetails)return;
@@ -300,16 +339,19 @@ export function makeConversation(React) {
       btn("Обновить переписку",()=>perform("history",()=>load()),!!busy),
       next!==null && btn("Ранее",()=>perform("history",()=>load(next)),!!busy),
       h("div",{style:{maxHeight:"18rem",overflowY:"auto"}},...history.map(m=>h("p",{key:m.id},
-        h("b",null,m.type==="system"?"Авито":m.direction==="out"?"Мы":row.name),
+        h("b",null,m.type==="system"?"Авито":m.direction==="out"?(m.text?.trim().endsWith("С уважением, Амина, HR Dodokommuharka")?"Амина · HR-бот":"Мы"):row.name),
         " · "+new Date(m.at*1000).toLocaleString("ru-RU",{timeZone:"Europe/Moscow"})+" МСК",
         h("br"),m.text||({image:"Изображение",voice:"Голосовое сообщение",appCall:"Звонок"}[m.type]||"Вложение")))),
       h("label",{className:"field"},h("span",null,"Шаблоны сообщений"),
         h("select",{value:"",onChange:e=>{if(templates[e.target.value])setDraft(templates[e.target.value][1]);}},
           h("option",{value:""},"Выбрать шаблон"),...Object.entries(templates).map(([key,[label]])=>h("option",{key,value:key},label)))),
-      h("div",{className:"field"},h("strong",null,proposed?"Предлагаемый ответ":"Что делать дальше"),
+      h("div",{ref:botPanel,className:"field","aria-live":"polite",style:{background:"#eef6f0",padding:"14px",borderRadius:"12px"}},
+        h("strong",null,"HR-бот Авито"),
+        ready && latest && h("span",null,latest.direction==="out"?"Последнее сообщение от команды":"Последнее сообщение от кандидата"),
         suggestion.note && h("span",null,suggestion.note),
-        proposed && h(React.Fragment,null,h("p",null,proposed),
-          btn("Вставить предложенный ответ",()=>setDraft(proposed)))),
+        proposed && h(React.Fragment,null,h("strong",null,"Предлагаемый ответ"),h("p",null,proposed),
+          btn("Вставить предложенный ответ",()=>setDraft(proposed),!!draft.trim())),
+        draft.trim() && proposed && draft!==proposed && h("small",null,"Очистите поле, чтобы вставить предложенный ответ.")),
       h("label",{className:"field"},h("span",null,"Сообщение"),h("textarea",{value:draft,maxLength:1000,rows:3,onChange:e=>setDraft(e.target.value)})),
       needsDetails && h("p",{role:"status"},"Перед отправкой заполните поля в квадратных скобках."),
       btn("Отправить в Авито",()=>perform("send",send),!!busy||!draft.trim()||needsDetails),
