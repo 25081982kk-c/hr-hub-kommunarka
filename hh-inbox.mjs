@@ -1,5 +1,5 @@
 import {profileTitle} from "./profile-age.mjs";
-import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=reply-help";
+import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=context";
 
 export const HH_VACANCIES = Object.freeze([
   {id:"140047819", title:"HR-тренер"},

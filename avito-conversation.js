@@ -35,6 +35,8 @@ function followUp(row, history) {
   if (!history.length || history.some(m=>stopFollowUp.test(m.text))) return null;
   const lastIncoming=history.findLastIndex(m=>m.direction==="in" && m.type!=="system");
   if (history.slice(lastIncoming+1).some(m=>m.direction==="out" && alreadyReminded.test(m.text))) return null;
+  if (/метро|проживаете|где жив[её]те/i.test(history.at(-1).text))
+    return {note:"Три дня без ответа о дороге. Одно напоминание.",text:"Здравствуйте! Вы ещё рассматриваете работу в Коммунарке? Наша пиццерия на ул. Александры Монаховой, 21, стр. 1. Вам удобно добираться до нас?"};
   if (!/встреч|собеседован|подойти/i.test(history.at(-1).text))
     return {note:"Больше трёх дней без ответа",text:"Здравствуйте! Вы ещё рассматриваете работу в нашей пиццерии в Коммунарке? Если остались вопросы, могу ответить здесь."};
   const topic=history.filter(m=>m.direction==="in" && m.type==="text").slice(-3).map(m=>m.text).join(" ");
@@ -88,7 +90,7 @@ function firstQuestions(row, answers, first) {
   const manager = /менеджер|управляющ/i.test(role);
   const courier = /курьер/i.test(role);
   const questions = [];
-  if (!row.residence && !/живу|проживаю|рядом|минут|пешком|дорог[аи]|на метро|в коммунарке/.test(answers))
+  if (!row.residence && !/живу|проживаю|рядом|минут|пешком|дорог[аи]|метро|коммунарка|в коммунарке|потапово|ольховая/.test(answers))
     questions.push("Сколько времени у вас займёт дорога до пиццерии в Коммунарке?");
   if (!/график|будн|выходн|суббот|воскресен|смен[уы]|вечер|утром|\d\s*[\/х]ч?\s*\d|с \d+ до/.test(answers))
     questions.push(trainer || manager ? "Сможете выходить в пиццерию по субботам или воскресеньям?" : "В какие дни и часы вам удобно работать?");
@@ -107,23 +109,93 @@ function firstQuestions(row, answers, first) {
     text:intro+" "+questions.slice(0,2).join(" ")+" После этого мы рассмотрим ваши ответы и сообщим решение."};
 }
 
+function isServiceEvent(message) {
+  return message.type === "system" ||
+    /^\s*(?:\[системное сообщение\]|сообщение не поддерживается|вот (?:его|её|ее) резюме)/i.test(message.text);
+}
+
+function normalized(text) {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+}
+
+function acknowledgement(text) {
+  if (text.includes("?")) return false;
+  const words = normalized(text);
+  if (!words) return /[🙏👍👌🤝❤️]/u.test(text);
+  return !words.replace(/(?:^| )(?:огромное спасибо|большое спасибо|спасибо большое|спасибо|благодарю|отлично|договорились|вс[её] понятно|понятно|понял[аи]?|принято|хорошо|до встречи|да|удобно|окей|ок|подходит|приду|буду|подойду|подтверждаю|вам|взаимно)(?= |$)/gu,"").trim();
+}
+
+const timeOfDay = /(?:^|\s)(?:[01]?\d|2[0-3])[:.][0-5]\d(?!\d)|(?:^|\s)(?:к|в)\s+\d{1,2}(?!\d)/i;
+const meetingTopic = /собеседован|встреч|удобно (?:будет )?подойти|сможете подойти|жд[её]м вас|вас (?:будет )?жд/i;
+
+function meetingContext(messages) {
+  let state = "";
+  for (const message of messages) {
+    if (message.type !== "text") continue;
+    const text = message.text || "";
+    if (/отменя|отменили|не приду|не смогу прийти|перенес[её]м|перенести|встреча состоялась|после собеседования|выйти на смену/i.test(text)) {
+      state = "";
+      continue;
+    }
+    if (message.direction === "out") {
+      if (/желаю удачи на собеседовании|подтверждаю встречу|встреча назначена|вас (?:будет )?жд(?:[её]т|ут)|жд[её]м вас (?:в|на|завтра|сегодня)/i.test(text) && !text.includes("?")) {
+        state = "booked";
+      } else if (meetingTopic.test(text) && timeOfDay.test(text)) {
+        state = text.includes("?") || /удобно|сможете/i.test(text) ? "offered" : "booked";
+      }
+    } else if (state === "offered" && acknowledgement(text) && /да|удобно|подходит|буду|приду|подойду|подтверждаю|договорились/i.test(text)) {
+      state = "accepted";
+    }
+  }
+  return state;
+}
+
+function waitingForCandidate(text) {
+  if (/метро|проживаете|где жив[её]те|каком районе/i.test(text))
+    return "Уже спросили, где живёт кандидат. Дождитесь ответа о районе или метро.";
+  if (/график|дни и часы|по выходным/i.test(text))
+    return "Вопрос о графике уже задан. Дождитесь ответа кандидата.";
+  if (meetingTopic.test(text)) return "Встречу уже предложили. Ждём ответа кандидата.";
+  return "Последнее сообщение от вас. Дождитесь ответа.";
+}
+
 export function conversationReply(row, history) {
-  const messages = history.filter(message => message.type !== "system");
+  const messages = history.filter(message => !isServiceEvent(message));
   const incoming = messages.filter(message => message.direction === "in" && message.type === "text");
   if (incoming.some(message => noContact.test(message.text)))
     return {note:"Кандидат просил не писать. Оставьте диалог без ответа.",stop:true};
   const last = messages.at(-1);
-  if (!last) return firstQuestions(row,"",true);
-  if (last.direction === "out") return {note:"Последнее сообщение от вас. Дождитесь ответа.",stop:incoming.some(message=>refusal.test(message.text))};
+  if (!last) {
+    if (history.length && !history.some(m => m.confirmed || /кандидат откликнул|новый отклик/i.test(m.text)))
+      return {note:"Видно только уведомление площадки. Проверьте переписку перед ответом.",stop:true};
+    return firstQuestions(row,"",true);
+  }
+  const meeting = meetingContext(messages);
+  const booked = meeting === "booked";
+  const meetingNote = "Встречу уже согласовали. Повторно писать не нужно. После встречи уточните у управляющей, пришёл ли кандидат, и отметьте результат.";
+  if (last.direction === "out") {
+    if (booked && !last.text?.includes("?")) return {note:meetingNote,stop:true};
+    return {note:waitingForCandidate(last.text),stop:booked || incoming.some(message=>refusal.test(message.text))};
+  }
   if (last.type !== "text" || !last.text?.trim()) return {note:"Проверьте вложение перед ответом."};
   const previousIndex = messages.findLastIndex(message => message.direction === "out");
   const previous = messages[previousIndex];
   const topic = messages.slice(previousIndex+1).filter(message=>message.type==="text").map(message=>message.text).join(" ").toLowerCase().trim();
   const answers = incoming.map(message=>message.text).join(" ").toLowerCase();
   if (refusal.test(topic)) return {text:templates.decline[1],note:"Кандидат отказался · завершить диалог",stop:true};
-  if (/не (?:смогу|могу|получится|приду|подойду)|перен[ео]с/.test(topic) &&
-      /прийти|приду|подойду|подойти|подъехать|перен[ео]с|встреч|собеседован/.test(topic+" "+(previous?.text||"").toLowerCase()))
+  if (/не (?:смогу|могу|получится|приду|подойду)|перен[ео]с/.test(topic) && !/не (?:смогу|могу) (?:найти|понять|дозвониться|говорить)/.test(topic) &&
+      (meeting || /прийти|приду|подойду|подойти|подъехать|перен[ео]с|встреч|собеседован/.test(topic+" "+(previous?.text||"").toLowerCase())))
     return {note:"Перенос встречи",text:"Спасибо, что предупредили! Если вакансия ещё актуальна, в какой другой день вам удобно подойти?"};
+  if (meeting && /опаздываю|задерживаюсь|опоздаю/.test(topic))
+    return {note:"Кандидат задерживается. Предупредите управляющую.",text:"Спасибо, что предупредили! Подскажите, пожалуйста, к какому времени вас ждать?"};
+  if (meeting && /уже (?:тут|на месте|приш[её]л|пришла)|я (?:у входа|на месте|пришла|приш[её]л)|к кому (?:подойти|обратиться)/.test(topic))
+    return {note:"Как найти управляющую",text:directions};
+  if (acknowledgement(topic)) {
+    if (booked) return {note:meetingNote,stop:true};
+    if (meeting === "accepted") return {note:"Кандидат согласился на предложенное время. Проверьте дату и время перед подтверждением.",text:templates.confirm[1]};
+    if (!meeting && !topic.includes("?") && /спасибо|благодарю|до встречи|🙏|👍|👌/.test(topic))
+      return {note:"Кандидат поблагодарил. Нового вопроса нет, отвечать не требуется.",stop:true};
+  }
   const parts = [];
   if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(topic))
     parts.push("Пиццерия находится по адресу: "+address+".");
@@ -132,11 +204,20 @@ export function conversationReply(row, history) {
   if (/(?:како[йе]|какие|подскажите|интересует).{0,30}(?:график|смены|расписание)|сколько (?:длится|часов)|график\s*\?/.test(topic))
     parts.push("Сейчас доступны [дни и часы смен].");
   if (parts.length) {
+    if (booked && parts.length === 1 && parts[0].includes(address))
+      return {note:"Встреча согласована · напомнить адрес",text:templates.address[1]};
     const text = (previous ? "" : "Здравствуйте! ")+parts.join(" ")+" Подойдут ли вам такие условия?";
     return {text,note:incompleteReply(text)?"Вставьте подтверждённые условия вместо скобок.":"Ответить на вопрос о месте работы"};
   }
   if (/не звоните|только (?:в )?(?:чате|переписк)|не могу говорить/.test(topic))
     return {text:"Конечно, продолжим здесь, в чате. Что вам важно уточнить о работе в первую очередь?",note:"Кандидату удобнее переписка"};
+  if (booked) {
+    if (/отменяю/.test(topic))
+      return {note:"Проверьте отмену встречи перед ответом.",stop:true};
+    if (/во сколько|какое время|когда встреча/.test(topic))
+      return {note:"Сверьте дату и время с договорённостью.",text:"Ждём вас [дата] в [время]. "+directions};
+    return {note:"Встреча уже согласована. Проверьте новое сообщение и ответьте по существу.",stop:true};
+  }
   const agreed = /встреч|собеседован|подойти/i.test(previous?.text||"");
   if (agreed && /завтра|сегодня|в \d|после \d|\d:\d|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье/.test(topic))
     return {note:"Кандидат предложил время. Сверьте его с расписанием.",text:"Спасибо! Проверю, свободно ли это время, и напишу вам здесь."};
@@ -199,10 +280,10 @@ export function makeConversation(React) {
         if(!cursor)setContactNote(page.reason||"Номер недоступен.");
       }while(cursor);
     }
-    const latest=history.at(-1);
+    const latest=history.findLast(message => !isServiceEvent(message));
     const context=history.length ? history : [row];
     const advice=conversationReply(row,context);
-    const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history) : null;
+    const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
     const suggestion=busy ? {note:"Обновляем диалог…"} : reminder || advice;
     const proposed=suggestion.text;
     const needsDetails=incompleteReply(draft);
@@ -225,7 +306,7 @@ export function makeConversation(React) {
       h("label",{className:"field"},h("span",null,"Шаблоны сообщений"),
         h("select",{value:"",onChange:e=>{if(templates[e.target.value])setDraft(templates[e.target.value][1]);}},
           h("option",{value:""},"Выбрать шаблон"),...Object.entries(templates).map(([key,[label]])=>h("option",{key,value:key},label)))),
-      h("div",{className:"field"},h("strong",null,"Предлагаемый ответ"),
+      h("div",{className:"field"},h("strong",null,proposed?"Предлагаемый ответ":"Что делать дальше"),
         suggestion.note && h("span",null,suggestion.note),
         proposed && h(React.Fragment,null,h("p",null,proposed),
           btn("Вставить предложенный ответ",()=>setDraft(proposed)))),
