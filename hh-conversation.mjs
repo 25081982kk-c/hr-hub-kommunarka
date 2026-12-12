@@ -1,4 +1,4 @@
-import {phoneNumber} from "./avito-conversation.js";
+import {phoneNumber, conversationReply, incompleteReply} from "./avito-conversation.js?v=reply-help";
 
 export const HH_RESPONSES_URL="https://hh.ru/employer/vacancyresponses";
 const hhResume=/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i;
@@ -31,10 +31,21 @@ export function hhMessengerLinks({number="",telegram="",max="",draft=""}={}){
   ].filter(Boolean);
 }
 
+export function hhMessages(text) {
+  return text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>({
+    type:"text",direction:/^(мы|я|hr|работодатель):/i.test(line)?"out":"in",
+    text:line.replace(/^(мы|я|hr|работодатель|кандидат):\s*/i,"")
+  }));
+}
+
 export function createHhConversation(React){
   const h=React.createElement;
   const link=(label,href,title)=>h("a",{className:"btn",href,target:"_blank",rel:"noopener noreferrer",key:label,title},label);
   return function HhConversation({row,onClose}){
+    const [pasted,setPasted]=React.useState("");
+    const available=Array.isArray(row.messages) ? row.messages.filter(m=>m && ["in","out"].includes(m.direction)).map(m=>({...m,type:m.type||"text"})) : [];
+    const messages=pasted.trim()?hhMessages(pasted):available;
+    const advice=conversationReply(row,messages);
     const [draft,setDraft]=React.useState("");
     const [number,setNumber]=React.useState("");
     const [telegram,setTelegram]=React.useState("");
@@ -47,22 +58,31 @@ export function createHhConversation(React){
     return h("section",{className:"avito-conversation hh-conversation","aria-label":"Переписка с "+(row.name||"кандидатом")},
       h("div",{className:"response-actions"},link(target.label,target.url,target.hint),button("Закрыть переписку",onClose)),
       h("p",null,target.hint),
+      h("label",{className:"field"},h("span",null,"Переписка HH"),
+        h("textarea",{value:pasted,rows:3,maxLength:12000,placeholder:"Мы: В какие дни вам удобно работать?\nКандидат: Могу в выходные.",onChange:e=>setPasted(e.target.value)})),
+      h("small",null,available.length?"Используем доступные сообщения. Вставленный текст заменит их для подсказки.":"Вставьте сообщения из HH, каждое с новой строки. Свои начинайте с «Мы:». Без текста предлагаем первый ответ по вакансии."),
+      h("div",{className:"field"},h("strong",null,"Предлагаемый ответ"),
+        advice.note && h("span",null,advice.note),
+        advice.text && h("p",null,advice.text),
+        advice.text && button("Вставить предложенный ответ",()=>{setDraft(advice.text);setStatus("");})),
+
       h("label",{className:"field"},h("span",null,"Шаблон сообщения"),h("select",{value:"",onChange:e=>{
         const template=HH_MESSAGE_TEMPLATES[e.target.value];
         if(template){setDraft(template.text);setStatus("");}
       }},h("option",{value:""},"Вставить шаблон"),...Object.entries(HH_MESSAGE_TEMPLATES).map(([id,t])=>h("option",{value:id,key:id},t.label)))),
       h("label",{className:"field"},h("span",null,"Черновик сообщения"),h("textarea",{value:draft,rows:4,maxLength:2000,onChange:e=>setDraft(e.target.value)})),
+      incompleteReply(draft) && h("p",{role:"status"},"Заполните поля в квадратных скобках."),
       button("Скопировать текст",async()=>{
         try{await navigator.clipboard.writeText(draft.trim());setStatus("Текст скопирован. Вставьте его в выбранный чат.");}
         catch{setStatus("Не удалось скопировать автоматически. Выделите и скопируйте текст вручную.");}
-      },!draft.trim()),
+      },!draft.trim()||incompleteReply(draft)),
       status&&h("p",{role:"status"},status),
       h("details",null,h("summary",null,"Написать в мессенджере или SMS"),
         h("p",null,"Если кандидат указал телефон или профиль в HH, вставьте контакт сюда. Кабинет его не сохраняет. Сообщение отправляется только вами в открытом чате."),
         field("Телефон кандидата",number,setNumber,"+7…","tel"),
         field("Имя пользователя или ссылка Telegram",telegram,setTelegram,"@username"),
         field("Ссылка на профиль MAX",max,setMax,"https://max.ru/u/…"),
-        channelLinks.length>0&&h("div",{className:"response-actions"},...channelLinks.map(([label,href])=>link(label,href))),
+        !incompleteReply(draft)&&channelLinks.length>0&&h("div",{className:"response-actions"},...channelLinks.map(([label,href])=>link(label,href))),
         max.trim()&&!maxProfile.test(max.trim())&&h("p",null,"Для MAX нужна ссылка на профиль в формате https://max.ru/u/…")
       )
     );

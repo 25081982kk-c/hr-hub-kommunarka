@@ -22,8 +22,8 @@ const templates = {
   decline: ["Ответить на отказ кандидата", "Спасибо, что сообщили. Желаем вам удачи в поиске работы!"]
 };
 
-const stopFollowUp = /не актуаль|неактуаль|не интересует|не пишите|отказываюсь|наш[её]л[аи]? (?:другую )?работу|спасибо[, ]+пока нет|уже устроил|спасибо за подтверждение|до встречи|собеседование состоялось|вакансия закрыта|больше не рассматрива|вернусь с ответом|напишу сам|свяжусь сам/i;
-const alreadyReminded = /напомина|вам (?:ещ[её]|вс[её] ещё) (?:актуаль|удобно|интересно)|вакансия актуальна для вас|если вы ещё рассматриваете|удобно познакомиться с Ольгой/i;
+const stopFollowUp = /не актуаль|неактуаль|не интересует|не пишите|отказываюсь|наш(?:[её]л|ла|ли) (?:другую )?работу|спасибо[, ]+пока нет|уже устроил|спасибо за подтверждение|до встречи|собеседование состоялось|вакансия закрыта|больше не рассматрива|вернусь с ответом|напишу сам|свяжусь сам/i;
+const alreadyReminded = /вы ещё рассматриваете|напомина|вам (?:ещ[её]|вс[её] ещё) (?:актуаль|удобно|интересно)|вакансия актуальна для вас|если вы ещё рассматриваете|удобно познакомиться с Ольгой/i;
 
 export function overdue(message, now = Date.now()) {
   return message?.direction === "out" && message.type === "text" && Number(message.at) > 0 &&
@@ -35,6 +35,8 @@ function followUp(row, history) {
   if (!history.length || history.some(m=>stopFollowUp.test(m.text))) return null;
   const lastIncoming=history.findLastIndex(m=>m.direction==="in" && m.type!=="system");
   if (history.slice(lastIncoming+1).some(m=>m.direction==="out" && alreadyReminded.test(m.text))) return null;
+  if (!/встреч|собеседован|подойти/i.test(history.at(-1).text))
+    return {note:"Больше трёх дней без ответа",text:"Здравствуйте! Вы ещё рассматриваете работу в нашей пиццерии в Коммунарке? Если остались вопросы, могу ответить здесь."};
   const topic=history.filter(m=>m.direction==="in" && m.type==="text").slice(-3).map(m=>m.text).join(" ");
   let reason="На встрече с Ольгой можно посмотреть пиццерию и расспросить о том, как проходит рабочий день.";
   if (/график|смены|совмещ|уч[её]б|выходн/i.test(topic)) reason="На встрече с Ольгой можно обсудить, какие смены вам подходят и получится ли совместить их с вашими планами.";
@@ -49,11 +51,11 @@ function followUp(row, history) {
 
 export function suggestReply(message, previous) {
   if (!message) return {note:"Выберите шаблон или напишите ответ вручную."};
-  if (message.type === "system") return message.confirmed ? {key:"invite"} : {note:"Выберите шаблон по ситуации."};
+  if (message.type === "system") return {note:"Проверьте отклик перед ответом."};
   if (message.direction === "out") return {note:"Последнее сообщение отправили вы. Сейчас можно дождаться ответа кандидата."};
   if (message.direction !== "in" || !message.text) return {note:"Посмотрите сообщение кандидата и выберите подходящий шаблон."};
   const text = message.text.toLowerCase();
-  if (/неактуаль|не актуаль|не интересно|не интересует|наш[её]л[аи]? работу|отказываюсь/.test(text)) return {key:"decline"};
+  if (/неактуаль|не актуаль|не интересно|не интересует|наш(?:[её]л|ла|ли) работу|отказываюсь/.test(text)) return {key:"decline"};
   if (/перенес|перенос|перенести|не (?:с)?могу (?:прийти|подойти)|не получится (?:прийти|подойти)/.test(text)) return {key:"reschedule"};
   const callTopic = /созвон|созван|позвон|перезвон|по телефону|набер[иё]те/;
   const arrangingCall = callTopic.test(text) || (previous?.direction === "out" && callTopic.test(previous.text?.toLowerCase() || "") && /сегодня|завтра|утром|вечером|после \d|в \d|с \d/.test(text));
@@ -64,13 +66,93 @@ export function suggestReply(message, previous) {
   }
   if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(text)) return {key:"address"};
   if (/зарплат|оплат|ставк|платите|платят/.test(text)) return {key:"pay"};
-  if (/график|расписани|сколько (?:длится|часов) смена/.test(text)) return {key:"schedule"};
-  if (/(?:приду|подойду|подтверждаю|буду на собеседовании)/.test(text) && !/[?]|не (?:приду|подойду|буду|подтверждаю)/.test(text)) return {key:"confirm",note:"Сверьте согласованные дату и время в переписке."};
+
+  if (/встреч|собеседован|подойти/i.test(previous?.text||"") && /(?:приду|подойду|подтверждаю|буду на собеседовании)/.test(text) && !/[?]|не (?:приду|подойду|буду|подтверждаю)/.test(text)) return {key:"confirm",note:"Сверьте согласованные дату и время в переписке."};
   if (/^(да|да, удобно|хорошо|согласен|согласна|подходит)[.! ]*$/.test(text.trim()) && previous?.direction==="out" && /собеседован|встреч|подойти/.test(previous.text?.toLowerCase()||"")) {
     return {key:"time",note:"Кандидат согласен. Проверьте, выбраны ли день и время встречи."};
   }
-  if (/собеседован|встрет|когда|удобно|готов.{0,8}подойти/.test(text)) return {key:"time"};
+  if (/собеседован|встрет|готов.{0,8}подойти/.test(text)) return {key:"time"};
   return {note:"Выберите шаблон под вопрос кандидата или напишите свой ответ."};
+}
+
+const noContact = /не пишите|не звоните и не пишите|не связывайтесь|удалите мой номер|не беспокойте|не надо (?:мне )?писать/i;
+const refusal = /не ?актуаль|не ?интересно|не интересует|наш(?:[её]л|ла|ли) (?:другую )?работу|отказываюсь|уже устроил|не рассматриваю|передумал/i;
+const needsInput = /\[[^\]]*\]/;
+export function incompleteReply(text) {
+  return needsInput.test(text);
+}
+
+function firstQuestions(row, answers, first) {
+  const role = row.vacancy || row.title || "";
+  const trainer = /тренер|hr|эйчар|персонал/i.test(role);
+  const manager = /менеджер|управляющ/i.test(role);
+  const courier = /курьер/i.test(role);
+  const questions = [];
+  if (!row.residence && !/живу|проживаю|рядом|минут|пешком|дорог[аи]|на метро|в коммунарке/.test(answers))
+    questions.push("Сколько времени у вас займёт дорога до пиццерии в Коммунарке?");
+  if (!/график|будн|выходн|суббот|воскресен|смен[уы]|вечер|утром|\d\s*[\/х]ч?\s*\d|с \d+ до/.test(answers))
+    questions.push(trainer || manager ? "Сможете выходить в пиццерию по субботам или воскресеньям?" : "В какие дни и часы вам удобно работать?");
+  if (trainer && !/обучал|обучен|наставник|стаж[её]р/.test(answers))
+    questions.push("Как вы обычно помогаете новичку освоиться в первые смены?");
+  if (manager && !/руковод|управля|команд|опыт/.test(answers))
+    questions.push("Расскажите, пожалуйста, за какую команду вы отвечали в смене?");
+  if (courier && !/пеш|авто|велосипед|машин/.test(answers))
+    questions.push("Как вы планируете доставлять заказы — пешком, на велосипеде или на машине?");
+  const focus = trainer ? "В этой роли важно помогать стажёрам прямо на смене." :
+    manager ? "В центре этой роли — организация смены и поддержка команды." :
+    /пиццамейкер|повар/i.test(role) ? "Можем рассказать, как проходит первая смена на кухне." : "";
+  const intro = first ? "Здравствуйте! Спасибо за отклик"+(role ? " на вакансию «"+role+"»" : "")+" в «Додо Пицце» в Коммунарке."+(focus?" "+focus:"") : "Спасибо за подробности!";
+  if (!questions.length) return {note:"Ответы уже есть. Сверьте их с условиями вакансии.",text:"Спасибо за ответы! Мы их рассмотрим и сообщим вам наше решение в этом чате."};
+  return {note:first?"Первый контакт · уточнить условия":"Уточнить то, чего пока нет в ответах",
+    text:intro+" "+questions.slice(0,2).join(" ")+" После этого мы рассмотрим ваши ответы и сообщим решение."};
+}
+
+export function conversationReply(row, history) {
+  const messages = history.filter(message => message.type !== "system");
+  const incoming = messages.filter(message => message.direction === "in" && message.type === "text");
+  if (incoming.some(message => noContact.test(message.text)))
+    return {note:"Кандидат просил не писать. Оставьте диалог без ответа.",stop:true};
+  const last = messages.at(-1);
+  if (!last) return firstQuestions(row,"",true);
+  if (last.direction === "out") return {note:"Последнее сообщение от вас. Дождитесь ответа.",stop:incoming.some(message=>refusal.test(message.text))};
+  if (last.type !== "text" || !last.text?.trim()) return {note:"Проверьте вложение перед ответом."};
+  const previousIndex = messages.findLastIndex(message => message.direction === "out");
+  const previous = messages[previousIndex];
+  const topic = messages.slice(previousIndex+1).filter(message=>message.type==="text").map(message=>message.text).join(" ").toLowerCase().trim();
+  const answers = incoming.map(message=>message.text).join(" ").toLowerCase();
+  if (refusal.test(topic)) return {text:templates.decline[1],note:"Кандидат отказался · завершить диалог",stop:true};
+  if (/не (?:смогу|могу|получится|приду|подойду)|перен[ео]с/.test(topic) &&
+      /прийти|приду|подойду|подойти|подъехать|перен[ео]с|встреч|собеседован/.test(topic+" "+(previous?.text||"").toLowerCase()))
+    return {note:"Перенос встречи",text:"Спасибо, что предупредили! Если вакансия ещё актуальна, в какой другой день вам удобно подойти?"};
+  const parts = [];
+  if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(topic))
+    parts.push("Пиццерия находится по адресу: "+address+".");
+  if (/зарплат|оплат|ставк|платите|платят|доход|сколько (?:получу|выходит)/.test(topic))
+    parts.push("По этой вакансии оплата — [сумма, период и условия выплаты].");
+  if (/(?:како[йе]|какие|подскажите|интересует).{0,30}(?:график|смены|расписание)|сколько (?:длится|часов)|график\s*\?/.test(topic))
+    parts.push("Сейчас доступны [дни и часы смен].");
+  if (parts.length) {
+    const text = (previous ? "" : "Здравствуйте! ")+parts.join(" ")+" Подойдут ли вам такие условия?";
+    return {text,note:incompleteReply(text)?"Вставьте подтверждённые условия вместо скобок.":"Ответить на вопрос о месте работы"};
+  }
+  if (/не звоните|только (?:в )?(?:чате|переписк)|не могу говорить/.test(topic))
+    return {text:"Конечно, продолжим здесь, в чате. Что вам важно уточнить о работе в первую очередь?",note:"Кандидату удобнее переписка"};
+  const agreed = /встреч|собеседован|подойти/i.test(previous?.text||"");
+  if (agreed && /завтра|сегодня|в \d|после \d|\d:\d|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье/.test(topic))
+    return {note:"Кандидат предложил время. Сверьте его с расписанием.",text:"Спасибо! Проверю, свободно ли это время, и напишу вам здесь."};
+  if (/без опыта|опыта нет|нет опыта/.test(topic))
+    return {note:"Первый опыт работы · обсудить задачи",text:"Спасибо, что рассказали! Давайте обсудим, с чего можно начать в пиццерии. Что вам интереснее всего освоить в первые смены?"};
+  if (/вакансия (?:ещ[её] )?актуальна|ещ[её] (?:ищете|набираете)/.test(topic))
+    return {note:"Проверьте, открыт ли набор на эту роль.",text:"Здравствуйте! Спасибо за интерес к работе в Коммунарке. [Укажите, открыт ли набор и какие смены доступны.]"};
+  const suggestion = suggestReply({...last,text:topic},previous);
+  if (suggestion.text || suggestion.key) return {...suggestion,text:suggestion.text || templates[suggestion.key][1]};
+  if (previous && /приглашаем|подойти на собеседование/i.test(previous.text) && /готов[аы]?|соглас(?:ен|на|ны)/.test(topic))
+    return {note:"Обсуждаете встречу",text:templates.time[1]};
+  if (topic.includes("?") && !/актуальн|вакансия открыта/.test(topic))
+    return {note:"Вопрос требует проверки. Уточните детали у управляющей.",text:"Спасибо за вопрос! Уточню детали у управляющей и отвечу вам здесь."};
+  if (previous && /^(да|нет|хорошо|понятно|спасибо|ок)[.! ]*$/.test(topic))
+    return {note:"Короткий ответ. Проверьте предыдущий вопрос, прежде чем продолжать."};
+  return firstQuestions(row,answers,!previous);
 }
 
 export function makeConversation(React) {
@@ -117,12 +199,13 @@ export function makeConversation(React) {
         if(!cursor)setContactNote(page.reason||"Номер недоступен.");
       }while(cursor);
     }
-    const latest=history[history.length-1];
-    const useHistory=Boolean(latest);
-    const reminder=useHistory && !busy && overdue(latest) ? followUp(row,history) : null;
-    const suggestion=reminder || suggestReply(useHistory ? latest : row, useHistory ? history[history.length-2] : latest);
-    const proposed=suggestion.text || templates[suggestion.key]?.[1];
-    const needsDetails=/\[(?:День и дата|время|ставка и период, до или после налогов|Условия премии, если предусмотрена\.)\]/i.test(draft);
+    const latest=history.at(-1);
+    const context=history.length ? history : [row];
+    const advice=conversationReply(row,context);
+    const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history) : null;
+    const suggestion=busy ? {note:"Обновляем диалог…"} : reminder || advice;
+    const proposed=suggestion.text;
+    const needsDetails=incompleteReply(draft);
     async function send(){
       const text=draft.trim();if(!text || needsDetails)return;
       if(sendKey.current?.text!==text)sendKey.current={text,id:crypto.randomUUID()};
@@ -155,11 +238,11 @@ export function makeConversation(React) {
         contactNote&&h("p",{role:"status"},contactNote),
         ...numbers.map(n=>h("button",{className:"btn",type:"button",key:n,onClick:()=>{setPhone(n);setContactNote("Выбран номер из сообщения кандидата.");}},"Из переписки: "+n)),
         h("label",{className:"field"},h("span",null,"Номер кандидата"),h("input",{type:"tel",value:phone,placeholder:"+7…",onChange:e=>setPhone(e.target.value)})),
-        num&&h("div",{className:"toolbar"},link("SMS","sms:"+num+(encoded?"?body="+encoded:"")),link("WhatsApp","https://wa.me/"+num.slice(1)+(encoded?"?text="+encoded:"")),link("Telegram","https://t.me/"+num+(encoded?"?text="+encoded:""))),
+        !needsDetails&&num&&h("div",{className:"toolbar"},link("SMS","sms:"+num+(encoded?"?body="+encoded:"")),link("WhatsApp","https://wa.me/"+num.slice(1)+(encoded?"?text="+encoded:"")),link("Telegram","https://t.me/"+num+(encoded?"?text="+encoded:""))),
         h("label",{className:"field"},h("span",null,"Ссылка на профиль MAX"),h("input",{value:maxLink,placeholder:"https://max.ru/u/…",onChange:e=>setMaxLink(e.target.value)})),
         ...maxLinks.map(url=>btn("Выбрать профиль MAX из переписки",()=>setMaxLink(url))),
         safeMax?link("Открыть профиль MAX",safeMax):h("div",{className:"toolbar"},num&&btn("Скопировать номер для MAX",()=>perform("copy",async()=>{await navigator.clipboard.writeText(num);setNotice("Номер скопирован для поиска в MAX.");})),link("Открыть MAX","https://web.max.ru/")),
-        draft.trim()&&btn("Скопировать текст",()=>perform("copy",async()=>{await navigator.clipboard.writeText(draft.trim());setNotice("Текст скопирован.");}))
+        !needsDetails&&draft.trim()&&btn("Скопировать текст",()=>perform("copy",async()=>{await navigator.clipboard.writeText(draft.trim());setNotice("Текст скопирован.");}))
       ));
   };
 }

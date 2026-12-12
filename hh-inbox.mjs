@@ -1,4 +1,4 @@
-import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=1";
+import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=reply-help";
 
 export const HH_VACANCIES = Object.freeze([
   {id:"140047819", title:"HR-тренер"},
