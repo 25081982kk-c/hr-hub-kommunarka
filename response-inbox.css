@@ -1,2 +1,95 @@
 .response-inbox{display:grid;gap:1rem}.response-inbox p,.response-inbox h1,.response-inbox h3{margin:0}.response-upload,.response-card{border:1px solid #ddd6d0;border-radius:14px;padding:16px}.response-upload[open]>*+*{margin-top:12px}.response-upload summary{cursor:pointer;font-weight:700}.response-upload .field{max-width:620px}.response-inbox .response-tools,.response-card,.response-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.response-card{justify-content:space-between}.response-list{display:grid;gap:10px}.response-card h3+p{margin-top:.25rem}.response-card a{display:inline-block;margin-top:.4rem}.response-tools input,.response-tools select{padding:8px;max-width:100%}.response-actions button{min-height:40px}@media(max-width:540px){.response-actions{width:100%}}
 .response-card>.hh-conversation{flex:1 0 100%;min-width:0;display:grid;gap:.6rem}.hh-conversation details[open]>*+*{margin-top:.6rem}.hh-conversation textarea{max-width:100%}.hh-conversation .response-actions a{margin-top:0}
+
+[data-platform="hh"] {
+  --platform-accent: #e41c29;
+  --platform-ink: #a21320;
+  --platform-tint: #fff0f1;
+}
+[data-platform="avito"] {
+  --platform-accent: #00aaff;
+  --platform-ink: #005f88;
+  --platform-tint: #eaf8ff;
+}
+[data-platform="dodo"] {
+  --platform-accent: #ff6900;
+  --platform-ink: #9a4000;
+  --platform-tint: #fff1e5;
+}
+.response-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.response-sources button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  color: var(--platform-ink, #425650);
+  background: var(--platform-tint, #ecf0ed);
+  font-size: 14px;
+  font-weight: 650;
+}
+.response-sources button:hover,
+.response-sources button[aria-pressed=true] {
+  border-color: var(--platform-accent, #45645a);
+}
+.response-sources button[aria-pressed=true] {
+  box-shadow: inset 0 -3px var(--platform-accent, #45645a);
+}
+:is([data-platform=hh], [data-platform=avito], [data-platform=dodo]).lead-channel {
+  border-top: 4px solid var(--platform-accent);
+}
+.lead-channel:is([data-platform=hh], [data-platform=avito], [data-platform=dodo]):is(.selected,:hover) {
+  border-color: var(--platform-accent);
+  background: var(--platform-tint);
+}
+.lead-channel[data-platform] .lead-channel-filter:hover { background: var(--platform-tint, #f5f8f1); }
+.platform-label, .lead-channel-top strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--platform-ink, inherit);
+}
+.platform-label {
+  background: var(--platform-tint);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-weight: 600;
+}
+:is([data-platform=hh], [data-platform=avito], [data-platform=dodo]) {
+  --platform-symbol: "";
+}
+.response-sources button::before, .lead-channel-top strong::before, .platform-label::before {
+  content: var(--platform-symbol, none);
+  width: 1.55em;
+  height: 1.55em;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  background: var(--platform-accent);
+  color: white;
+  border-radius: 50%;
+  font: bold 1em Arial, sans-serif;
+}
+[data-platform=hh] { --platform-symbol: "hh"; }
+[data-platform=dodo] { --platform-symbol: "Д"; }
+[data-platform=avito] {
+  --platform-dots: radial-gradient(circle at 24% 30%, #965eeb 19%, transparent 21%),
+    radial-gradient(circle at 72% 29%, #00d764 26%, transparent 28%),
+    radial-gradient(circle at 30% 75%, #00aaff 23%, transparent 25%),
+    radial-gradient(circle at 76% 76%, #ff4053 15%, transparent 17%);
+}
+[data-platform=avito] .lead-channel-top strong::before,
+[data-platform=avito].platform-label::before,
+.response-sources [data-platform=avito]::before { background: var(--platform-dots); }
+@media (max-width: 540px) {
+  .response-sources { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .response-sources button { font-size: 13px; padding: 6px; }
+}
