@@ -30,7 +30,7 @@ function firstContact(row,answers,first){
   if(trainer(row)){
     if(!first || answers.trim() && !/^(здравствуйте|добрый день|добрый вечер|доброе утро|приветствую)[\s.!]*$/i.test(answers.trim()))
       return {note:"Проверьте ответы на три вопроса. Уточните вручную только то, что осталось без ответа."};
-    return {note:"HR-тренер · три вопроса для ручной отправки",text:trainerGreeting(row)};
+    return {note:"HR-тренер · три вопроса в первом автоответе",text:trainerGreeting(row)};
   }
   if(!supported(row))return {note:"Уточните вакансию и ответьте вручную."};
   const area=String(row.residence||"").trim();
@@ -121,13 +121,13 @@ export function createHhConversation(React){
     }
     return h("section",{className:"avito-conversation hh-conversation","aria-label":"Переписка с "+(row.name||"кандидатом")},
       h("div",{className:"response-actions"},link(target.label,target.url,target.hint),button("Закрыть переписку",onClose)),
-      h("small",null,supported(row)?"Бот проверяет HH раз в час. Если вопрос остался без ответа больше часа, Кристина получит задачу позвонить.":"Только ручная переписка. Бот не пишет и не ставит задачи на звонок."),
+      h("small",null,trainer(row)?"На новый отклик бот один раз отправляет три вопроса. Проверка раз в час. Дальше отвечаете вы. Задача на звонок не создаётся.":supported(row)?"Бот проверяет HH раз в час. Если вопрос остался без ответа больше часа, Кристина получит задачу позвонить.":"Только ручная переписка. Бот не пишет и не ставит задачи на звонок."),
       h("details",null,h("summary",null,"Уточнить ответ по переписке HH"),
       h("label",{className:"field"},h("span",null,"Переписка HH"),
         h("textarea",{value:pasted,rows:3,maxLength:12000,placeholder:"Мы: Сколько времени займёт дорога?\nКандидат: Около 20 минут.",onChange:e=>{setPasted(e.target.value);setStatus("");}})),
       h("small",null,available.length?"Используем доступные сообщения. Вставленный текст заменит их для подсказки.":"Вставьте сообщения из HH, каждое с новой строки. Свои начинайте с «Мы:». Без текста предлагаем первый ответ по вакансии.")),
       h("div",{className:"field hh-advice"},h("strong",null,advice.text?(messages.length?"Предлагаемый ответ":"Пример первого сообщения"):"Что делать дальше"),
-        !messages.length && h("small",null,"История не загружена. Проверьте чат в HH, чтобы не написать повторно."),
+        !messages.length && h("small",null,trainer(row)?"Перед ручной отправкой проверьте чат HH. Бот мог уже отправить эти вопросы.":"История не загружена. Проверьте чат в HH, чтобы не написать повторно."),
         advice.note && h("span",null,advice.note),
         advice.text && h("p",null,advice.text),
         advice.text && h("div",{className:"response-actions"},
