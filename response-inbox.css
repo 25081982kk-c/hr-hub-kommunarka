@@ -93,3 +93,7 @@
   .response-sources { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
   .response-sources button { font-size: 13px; padding: 6px; }
 }
+.hh-conversation .hh-advice{padding:1rem;border-radius:12px;background:#f0f6f2;border:1px solid #d7e5de;gap:.6rem}
+.hh-conversation .hh-advice p{white-space:pre-line;line-height:1.5;font-size:1rem;color:#203e34;overflow-wrap:anywhere}
+.hh-conversation .hh-advice button:first-child{background:#214e40;color:white}
+.hh-conversation summary{cursor:pointer;font-weight:600}
