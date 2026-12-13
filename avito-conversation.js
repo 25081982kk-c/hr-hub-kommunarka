@@ -180,6 +180,32 @@ export function avitoQuestions(row, answers, first) {
   return {note:"Уточнить условия работы",text:[intro,...questions].join(" ")};
 }
 
+function promisedContact(messages) {
+  const index = messages.findLastIndex(m => m.direction === "out" && m.type === "text");
+  if (index < 0) return null;
+  const promise = messages[index];
+  const text = (promise.text || "").toLowerCase();
+  if (!/(?:свяж(?:усь|емся)|верн(?:усь|[её]мся) (?:к вам|с ответом)|(?:пере|по)звон(?:ю|им)|напиш(?:у|ем)|(?:дам|дадим) ответ|сообщ(?:у|им) (?:вам|результат))/.test(text)) return null;
+  if (/не (?:свяж|верн|напиш|позвон|перезвон|сообщ)|вакансия закрыта|набор закрыт/.test(text)) return null;
+  if (messages.slice(index+1).some(m => m.type!=="text" || !acknowledgement(m.text||""))) return null;
+  const earlier = messages.slice(0,index).findLast(m => m.direction==="in" && m.type==="text");
+  if (earlier && refusal.test(earlier.text)) return null;
+  const requested = earlier?.text?.toLowerCase().match(/понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье/)?.[0];
+  const conditional = /если|ваканси|найм|набор/.test(text);
+  const monday = /начале (?:следующей )?недели|понедельник/.test(text);
+  let when = monday ? "В понедельник" : "В обещанный срок";
+  if (monday && Number(promise.at)>0) {
+    const date = new Date((Number(promise.at)+10800)*1000);
+    if (date.getUTCDay()!==1 || /следующ/.test(text)) date.setUTCDate(date.getUTCDate()+7-(date.getUTCDay()+6)%7);
+    when += ", "+date.toLocaleDateString("ru-RU",{timeZone:"UTC",day:"numeric",month:"long"})+",";
+  }
+  const plan = conditional
+    ? when+" проверьте, открыт ли набор. Если да, свяжитесь с кандидатом и обсудите удобное время."
+    : when+" свяжитесь с кандидатом, как договорились.";
+  const alternative = requested ? " В переписке обсуждали "+requested+". Если очная встреча неудобна, согласуйте с руководителем возможность онлайн-беседы." : "";
+  return {stop:true,note:"Команда обещала вернуться с ответом. "+plan+alternative};
+}
+
 export function conversationReply(row, history, ask = firstQuestions) {
   const messages = history.filter(message => !isServiceEvent(message));
   const incoming = messages.filter(message => message.direction === "in" && message.type === "text");
@@ -191,6 +217,8 @@ export function conversationReply(row, history, ask = firstQuestions) {
       return {note:"Видно только уведомление площадки. Проверьте переписку перед ответом.",stop:true};
     return ask(row,"",true);
   }
+  const pending = ask === avitoQuestions && promisedContact(messages);
+  if (pending) return pending;
   const meeting = meetingContext(messages);
   const booked = meeting === "booked";
   const meetingNote = "Встречу уже согласовали. Повторно писать не нужно. После встречи уточните у управляющей, пришёл ли кандидат, и отметьте результат.";
