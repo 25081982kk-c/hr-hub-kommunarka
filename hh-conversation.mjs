@@ -121,7 +121,7 @@ export function createHhConversation(React){
     }
     return h("section",{className:"avito-conversation hh-conversation","aria-label":"Переписка с "+(row.name||"кандидатом")},
       h("div",{className:"response-actions"},link(target.label,target.url,target.hint),button("Закрыть переписку",onClose)),
-      h("small",null,trainer(row)?"На новый отклик бот один раз отправляет три вопроса. Проверка раз в час. Дальше отвечаете вы. Задача на звонок не создаётся.":supported(row)?"Бот проверяет HH раз в час. Если вопрос остался без ответа больше часа, Кристина получит задачу позвонить.":"Только ручная переписка. Бот не пишет и не ставит задачи на звонок."),
+      h("small",null,trainer(row)?"На новый отклик бот один раз отправляет три вопроса. Если за час ответа нет, при следующей ежечасной проверке Кристина получит задачу позвонить. Дальше переписку ведёте вы.":supported(row)?"Бот проверяет HH раз в час. Если вопрос остался без ответа больше часа, Кристина получит задачу позвонить.":"Только ручная переписка. Бот не пишет и не ставит задачи на звонок."),
       h("details",null,h("summary",null,"Уточнить ответ по переписке HH"),
       h("label",{className:"field"},h("span",null,"Переписка HH"),
         h("textarea",{value:pasted,rows:3,maxLength:12000,placeholder:"Мы: Сколько времени займёт дорога?\nКандидат: Около 20 минут.",onChange:e=>{setPasted(e.target.value);setStatus("");}})),
