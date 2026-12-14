@@ -1,5 +1,5 @@
 import {profileTitle} from "./profile-age.mjs";
-import {makeConversation,overdue} from "./avito-conversation.js?v=promises1";
+import {makeConversation,overdue} from "./avito-conversation.js?v=shift-fulltime-1";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });

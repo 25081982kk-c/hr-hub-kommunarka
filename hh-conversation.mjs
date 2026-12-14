@@ -1,4 +1,4 @@
-import {phoneNumber, conversationReply, incompleteReply, avitoQuestions} from "./avito-conversation.js?v=promises1";
+import {phoneNumber, conversationReply, incompleteReply, avitoQuestions} from "./avito-conversation.js?v=shift-fulltime-1";
 
 export const HH_RESPONSES_URL="https://hh.ru/employer/vacancyresponses";
 const hhResume=/^https:\/\/hh\.ru\/resume\/[a-z0-9]+$/i;
@@ -36,7 +36,7 @@ function firstContact(row,answers,first){
   const area=String(row.residence||"").trim();
   const residence=/^(москва|московская область|не указан[ао]?|—)$/iu.test(area) ? "" : area;
   const result=avitoQuestions({...row,residence},answers,first);
-  if(first && result.text.startsWith("Здравствуйте!"))
+  if(first && result.text?.startsWith("Здравствуйте!"))
     result.text=result.text.replace("Коммунарке. Всему научим!","Коммунарке 😊 Всему научим!");
   return result;
 }
@@ -101,9 +101,10 @@ export function createHhConversation(React){
     const available=Array.isArray(row.messages) ? row.messages.filter(m=>m && ["in","out"].includes(m.direction)).map(m=>({...m,type:m.type||"text"})) : [];
     const messages=pasted.trim()?hhMessages(pasted):available;
     const advice=hhReply(row,messages);
-    const initial=firstContact(row,"",true);
+    const manager=String(row.vacancyId)==="139549290";
+    const initial=manager && messages.length ? {} : firstContact(row,"",true);
     const templates={
-      ...(initial.text ? {clarify:{label:trainer(row)?"HR-тренер · три вопроса":"Первый ответ · дорога и занятость",text:initial.text}} : {}),
+      ...(initial.text ? {clarify:{label:trainer(row)?"HR-тренер · три вопроса":manager?"Менеджер смены · полная занятость":"Первый ответ · дорога и занятость",text:initial.text}} : {}),
       ...HH_MESSAGE_TEMPLATES
     };
     const [draft,setDraft]=React.useState("");

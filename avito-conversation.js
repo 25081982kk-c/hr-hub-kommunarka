@@ -84,7 +84,36 @@ export function incompleteReply(text) {
   return needsInput.test(text);
 }
 
+function isShiftManager(row) {
+  // HH applicants can have a different desired position in their CV.
+  if (row.vacancyId != null && ["139549290","139549308","140047819"].includes(String(row.vacancyId)))
+    return String(row.vacancyId) === "139549290";
+  return /менеджер(?:а)?[\s-]+смен[ыа]|сменн(?:ый|ого) менеджер|shift manager/iu.test(row.vacancy || row.title || "");
+}
+
+function managerQuestions(row, answers, first) {
+  const profile = [row.coverLetter, row.employment, row.employmentType, row.schedule]
+    .filter(s => typeof s === "string").join(" ").toLowerCase();
+  const info = (profile + " " + answers).toLowerCase();
+  const area = String(row.residence || "").trim().toLowerCase();
+  const nearby = /коммунарк|рядом|пешком/.test(area) ||
+    /(?:живу|проживаю|нахожусь|дом|от меня).{0,18}(?:коммунарк|рядом)|(?:^|\s)рядом(?:$|[!. ,])|^коммунарка[.! ]*$|пешком|(?:\d+\s*мин|(?:дорог|добира|в пути|ехать|до вас).{0,22}\d+\s*час|полчаса|полтора часа|час езды)|(?:дорог|добира|до вас|в пути).{0,30}час/.test(info.trim());
+  if (/только (?:подработ|непол|частичн|по выходным)|(?:полная занятость|полный день|полный график).{0,12}не подхо|не (?:могу|готов[аы]?|рассматриваю).{0,18}полн(?:ую|ый)|неполн(?:ая|ую) занятость/.test(info))
+    return {note:"Кандидат указал ограничение по занятости. Уточните условия у Кристины.",stop:true};
+  const full = /(?:^|[^\p{L}])полн(?:ая|ую|ой|ый|ого|ом)\s+(?:занятост|(?:рабочий )?день|график|ставк)|(?:^|[^\d])(?:5|2)\s*[/хx]\s*2(?!\d)|пятиднев|пять (?:рабочих )?дней/u.test(info) &&
+    !/подработ|частичн|совмещ|неполн|не подходит/.test(info);
+  const questions = [];
+  if (!nearby) questions.push("Сколько времени у вас займёт дорога до пиццерии в Коммунарке?");
+  if (!full) questions.push("Подходит ли вам полная занятость?");
+  if (!questions.length) return first
+    ? {note:"Дорога и полная занятость уже указаны. Проверьте анкету перед ответом."}
+    : {note:"Дорога и занятость уже уточнены.",text:"Спасибо за ответы! Мы их рассмотрим и сообщим вам наше решение."};
+  const intro = first ? "Здравствуйте! Спасибо за отклик на вакансию менеджера смены в «Додо Пицце»." : "Спасибо за ответ!";
+  return {note:"Менеджер смены · "+(questions.length===2?"дорога и полная занятость":full?"дорога":"полная занятость"),text:[intro,...questions].join(" ")};
+}
+
 function firstQuestions(row, answers, first) {
+  if (isShiftManager(row)) return managerQuestions(row, answers, first);
   const role = row.vacancy || row.title || "";
   const trainer = /тренер|hr|эйчар|персонал/i.test(role);
   const manager = /менеджер|управляющ/i.test(role);
@@ -160,6 +189,7 @@ function waitingForCandidate(text) {
 }
 
 export function avitoQuestions(row, answers, first) {
+  if (isShiftManager(row)) return managerQuestions(row, answers, first);
   const questions = [];
   const location = row.residence || /живу |проживаю |район |метро |коммунарк|потапово|ольховая|рядом|пешком|до вас|минут/.test(answers);
   const partTime = /подработ|совмещ|неполный день/.test(answers) && !/не (?:ищу )?подработ/.test(answers);
@@ -245,9 +275,11 @@ export function conversationReply(row, history, ask = firstQuestions) {
     if (!meeting && !topic.includes("?") && /спасибо|благодарю|до встречи|🙏|👍|👌/.test(topic))
       return {note:"Кандидат поблагодарил. Нового вопроса нет, отвечать не требуется.",stop:true};
   }
+  if (isShiftManager(row) && /подработ|совмещ|частичн|неполн/.test(topic) && /\?|возможн|можно ли/.test(topic))
+    return {note:"Кандидат спрашивает об исключении по занятости. Согласуйте ответ с Кристиной.",stop:true};
   const parts = [];
   if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(topic))
-    parts.push("Пиццерия находится по адресу: "+address+".");
+    parts.push("Пиццерия находится по адресу: "+(String(row.vacancyId)==="139549290" ? "Коммунарка, проспект Куприна, 3к1" : address)+".");
   if (/зарплат|оплат|ставк|платите|платят|доход|сколько (?:получу|выходит)/.test(topic))
     parts.push("По этой вакансии оплата — [сумма, период и условия выплаты].");
   if (/(?:како[йе]|какие|подскажите|интересует).{0,30}(?:график|смены|расписание)|сколько (?:длится|часов)|график\s*\?/.test(topic))
