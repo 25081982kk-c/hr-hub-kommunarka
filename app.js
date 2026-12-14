@@ -4,7 +4,7 @@ import {profileAge} from "./profile-age.mjs";
 import {createHiringHistory} from "./hiring-history.mjs";
 import {createDodoInbox} from "./dodo-inbox.mjs?v=profile-age";
 import { createHhInbox } from "./hh-inbox.mjs?v=shift-fulltime-1";
-import { makeAvitoInbox } from "./avito-inbox.js?v=shift-fulltime-1";
+import { makeAvitoInbox } from "./avito-inbox.js?v=interest-1";
 import { createResponseInbox } from "./response-inbox.mjs?v=profile-age";
 import { MessageHints, messageHints, phoneHint, focusMessageHint } from "./message-hints.js";
 

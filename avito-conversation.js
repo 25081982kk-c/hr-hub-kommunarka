@@ -1,3 +1,6 @@
+import {profileTitle} from "./profile-age.mjs";
+import {interestAdvice,isOpening} from "./avito-interest.mjs?v=1";
+
 export function phoneNumber(value) {
   const raw=String(value||"").trim();
   if(!/^[+\d][\d ()-]*$/.test(raw)) return "";
@@ -326,6 +329,8 @@ export function makeConversation(React) {
     const [busy,setBusy]=React.useState(""), lock=React.useRef(false), id=React.useRef(null);
     const [phone,setPhone]=React.useState(""),[contactNote,setContactNote]=React.useState("");
     const [maxLink,setMaxLink]=React.useState("");
+    const [opening,setOpening]=React.useState(()=>isOpening(row.title));
+    const [selection,setSelection]=React.useState(null);
     const panel=React.useRef(null);
     const botPanel=React.useRef(null);
     const focusAdvice=React.useRef(showAdvice);
@@ -378,13 +383,35 @@ export function makeConversation(React) {
     const lastEvent=context.at(-1);
     const unsupported=isServiceEvent(lastEvent) && !lastEvent.confirmed && !/кандидат откликнул|новый отклик/i.test(lastEvent.text||"");
     const stale=Number(row.at)>Number(lastEvent.at);
+    // Follow the inbox's existing refresh cycle. Fetch once per new incoming event.
+    const checked=React.useRef("");
+    React.useEffect(()=>{
+      const event=[row.key,row.at,row.text].join("|");
+      if (!ready || busy || !stale || row.direction!=="in" || checked.current===event) return;
+      checked.current=event;
+      perform("history",()=>load());
+    },[ready,busy,stale,row.at,row.direction,row.key,row.text]);
     const reviewRequired=!ready || next!==null || unsupported || stale;
     const reviewNote=!ready || stale ? "Обновите переписку для анализа." :
       next!==null ? "Нажмите «Ранее», чтобы загрузить всю историю." :
       "Последнее событие Авито не содержит текста. Проверьте его в мессенджере.";
     const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
     const suggestion=busy ? {note:"Обновляем диалог…"} : reviewRequired ? {note:reviewNote} : reminder || advice;
-    const proposed=suggestion.stop ? null : suggestion.text;
+    const standard=suggestion.stop ? null : suggestion.text;
+    const waiting=latest?.direction==="out" && !reminder;
+    const chat=history.filter(m=>!isServiceEvent(m));
+    const paused=busy || reviewRequired || advice.stop || !latest || latest.type!=="text" ||
+      !latest.text?.trim() || meetingContext(chat) || reminder || overdue(latest) ||
+      chat.some(m=>stopFollowUp.test(m.text) || /не нужно писать|не хочу работать|не подходит вакансия|набор закрыт|вам отказано|не готовы предложить|отказ по вакансии|прошу не писать/i.test(m.text)) ||
+      /встреч|собеседован|созвон|позвон|перезвон|звоните|по телефону|свяж|опаздыва|перенос|перенести|не смогу прийти|напишу|на месте|отменя/i.test(latest?.text);
+    // Direct requests and agreed next steps keep their original priority.
+    const turn=chat.slice(chat.findLastIndex(m=>m.direction==="out")+1).map(m=>m.text).join(" ");
+    const insight=paused ? null : interestAdvice(row,chat,opening);
+    const proposed=insight?.answer || standard;
+    const direct=!waiting && (insight?.answer || /\?|сколько |где |какой |какие |подскажите|хотел[а]? бы узнать|адрес|можно ли|во сколько|как добраться/i.test(turn) ||
+      proposed && /\[|пиццерия находится|продолжим здесь|созвон|собеседован|уточню детали|передам коллег|удобно подойти|рассмотрим и сообщим/i.test(proposed));
+    const signature=latest && [latest.id,latest.at,history.length,opening].join(":");
+    const pick=insight && (insight.choices.find(v=>selection?.signature===signature && v.id===selection.id)||insight.choices[0]);
     const needsDetails=incompleteReply(draft);
     async function send(){
       const text=draft.trim();if(!text || needsDetails)return;
@@ -394,7 +421,7 @@ export function makeConversation(React) {
       try{await load();}catch{setNotice("Отправлено. Обновите историю для просмотра.");}
     }
     return h("section",{ref:panel,className:"avito-conversation","aria-label":"Переписка с "+row.name},
-      h("h4",null,"Переписка с "+row.name),
+      h("h4",null,"Переписка с "+profileTitle(row.name,row.age)),
       busy==="history" && h("p",{role:"status"},"Загружаем переписку…"),
       btn("Обновить переписку",()=>perform("history",()=>load()),!!busy),
       next!==null && btn("Ранее",()=>perform("history",()=>load(next)),!!busy),
@@ -405,13 +432,31 @@ export function makeConversation(React) {
       h("label",{className:"field"},h("span",null,"Шаблоны сообщений"),
         h("select",{value:"",onChange:e=>{if(templates[e.target.value])setDraft(templates[e.target.value][1]);}},
           h("option",{value:""},"Выбрать шаблон"),...Object.entries(templates).map(([key,[label]])=>h("option",{key,value:key},label)))),
-      h("div",{ref:botPanel,className:"field","aria-live":"polite",style:{background:"#eef6f0",padding:"14px",borderRadius:"12px"}},
-        h("strong",null,"HR-бот Авито"),
-        ready && latest && h("span",null,latest.direction==="out"?"Последнее сообщение от команды":"Последнее сообщение от кандидата"),
-        suggestion.note && h("span",null,suggestion.note),
-        proposed && h(React.Fragment,null,h("strong",null,"Предлагаемый ответ"),h("p",null,proposed),
+      h("div",{ref:botPanel,className:"field avito-coach","aria-live":"polite"},
+        h("div",{className:"coach-head"},h("strong",null,"HR-бот Авито"),
+          ready && latest && h("span",null,latest.direction==="out"?"Последнее сообщение от команды":"Последнее сообщение от кандидата")),
+        !insight?.answer && (!insight || waiting || direct) && suggestion.note && h("span",{className:"coach-note"},suggestion.note),
+        insight && h("div",{className:"coach-insight"},
+          insight.history && h(React.Fragment,null,h("strong",null,"Опыт кандидата"),h("q",null,insight.history)),
+          insight.questionText && h(React.Fragment,null,h("strong",null,"О чём спрашивает"),h("q",null,insight.questionText)),
+          h("strong",null,"Что может заинтересовать"),
+          insight.quote && h("q",null,insight.quote),h("div",null,insight.why)),
+        proposed && (!insight || direct) && h(React.Fragment,null,h("strong",null,insight?.answer?"Рекомендую написать":"Предлагаемый ответ"),
+          insight?.answer && incompleteReply(proposed) && h("span",{className:"coach-note"},"Перед отправкой укажите проверенные условия вместо скобок."),
+          h("div",{className:"coach-draft"},proposed),
           btn("Вставить предложенный ответ",()=>setDraft(proposed),!!draft.trim())),
-        draft.trim() && proposed && draft!==proposed && h("small",null,"Очистите поле, чтобы вставить предложенный ответ.")),
+        insight && h(direct?"details":"div",{className:"coach-reply"},
+          h(direct?"summary":"strong",null,waiting?"Рекомендую написать после ответа кандидата":direct?"Другие варианты для продолжения разговора":"Рекомендую написать"),
+          h("div",{className:"coach-body"},
+            h("label",{className:"coach-opening"},h("input",{type:"checkbox",checked:opening,onChange:e=>{setOpening(e.target.checked);setSelection(null);}}),"Вакансия в новой пиццерии"),
+            h("div",{className:"coach-options",role:"group","aria-label":"На чём сделать акцент"},
+              ...insight.choices.map(v=>h("button",{key:v.id,type:"button","aria-pressed":v.id===pick.id,onClick:()=>setSelection({signature,id:v.id})},v.label))),
+            h("div",{className:"coach-draft"},pick.draft),
+            !waiting && !direct && h("button",{className:"btn coach-use",type:"button",disabled:!!draft.trim(),onClick:()=>setDraft(pick.draft)},"Вставить в сообщение"))),
+        insight && !direct && proposed && h("details",null,h("summary",null,"Стандартный ответ"),
+          h("p",null,suggestion.note),h("p",null,proposed),btn("Вставить предложенный ответ",()=>setDraft(proposed),!!draft.trim())),
+        draft.trim() && (proposed || insight && !waiting) && draft!==proposed && draft!==pick?.draft &&
+          h("small",null,"Очистите поле, чтобы вставить предложенный ответ.")),
       h("label",{className:"field"},h("span",null,"Сообщение"),h("textarea",{value:draft,maxLength:1000,rows:3,onChange:e=>setDraft(e.target.value)})),
       needsDetails && h("p",{role:"status"},"Перед отправкой заполните поля в квадратных скобках."),
       btn("Отправить в Авито",()=>perform("send",send),!!busy||!draft.trim()||needsDetails),
