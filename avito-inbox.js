@@ -1,8 +1,18 @@
-function resumeUpdated(value,source){
+function resumeStamp(value){
   const raw=String(value||"").trim();
   const match=/^(\d{4})-(\d\d)-(\d\d)(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(raw);
-  const missing="Дата обновления не указана";
-  if(!match||!Number.isFinite(Date.parse(raw))||new Date(raw.slice(0,10)).toISOString().slice(0,10)!==raw.slice(0,10))return missing;
+
+  if(!match||!Number.isFinite(Date.parse(raw))||new Date(raw.slice(0,10)).toISOString().slice(0,10)!==raw.slice(0,10))return null;
+  const time=Date.parse(match[4]?raw:raw.length===10?raw+"T00:00:00+03:00":raw.replace(" ","T")+"+03:00");
+  return {time,match,raw};
+}
+function newestResume(a,b){
+  return (resumeStamp(b.updated)?.time??-Infinity)-(resumeStamp(a.updated)?.time??-Infinity)||0;
+}
+function resumeUpdated(value,source){
+  const stamp=resumeStamp(value);
+  if(!stamp)return "Дата обновления не указана";
+  const {match,raw}=stamp;
   const date=match[4]?new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(raw))+" МСК":match[3]+"."+match[2]+"."+match[1];
   return "Обновлено на "+source+" "+date;
 }
@@ -74,7 +84,7 @@ export function makeAvitoInbox(React) {
         .finally(()=>{if(active)setLoading(false);});
       return ()=>{active=false;};
     },[request,revision]);
-    const rows=(snapshot?.items || []).map(item=>({item,offer:recommendation(item,role)})).filter(row=>row.offer);
+    const rows=(snapshot?.items || []).map(item=>({item,offer:recommendation(item,role)})).filter(row=>row.offer).sort((a,b)=>newestResume(a.item,b.item));
     return h("section",{className:"response-inbox"},
       h("h1",null,"Новые анкеты · Коммунарка"),
       h("p",null,"Резюме Авито, обновлённые за последние 7 дней."),
