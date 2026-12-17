@@ -80,7 +80,9 @@ export function createHhInbox(React, jsx){
     const [conversation,setConversation]=React.useState(null);
     const [payloads,setPayloads]=React.useState({}),[errors,setErrors]=React.useState([]),[loading,setLoading]=React.useState(true),[filter,setFilter]=React.useState(history?"all":"pending"),[vacancy,setVacancy]=React.useState("all"),[query,setQuery]=React.useState(""),[limit,setLimit]=React.useState(40),[action,setAction]=React.useState(""),[actionError,setActionError]=React.useState(""),[updated,setUpdated]=React.useState(null);
     const alive=React.useRef(false), readLock=React.useRef(false), writeLock=React.useRef(false);
-    async function refresh(){
+    const accessPending=React.useRef(false);
+    const [verified,setVerified]=React.useState(false);
+    async function refresh(check=false){
       if(readLock.current||writeLock.current)return;
       readLock.current=true;setLoading(true);
       try{
@@ -93,6 +95,9 @@ export function createHhInbox(React, jsx){
         const passes={},fails=[];
         results.forEach((r,i)=>{const v=HH_VACANCIES[i];if(r.status==="fulfilled")passes[v.id]=r.value;else fails.push(v.title+". "+(r.reason?.message||"Не удалось загрузить отклики."));});
         setPayloads(prev=>({...prev,...passes}));setErrors(fails);
+        if(!fails.length)setActionError(prev=>authFailure(prev)?"":prev);
+        setVerified(!fails.length&&(check===true||accessPending.current));
+        accessPending.current=fails.some(authFailure);
         if(Object.keys(passes).length)setUpdated(new Date());
       }finally{readLock.current=false;if(alive.current)setLoading(false);}
     }
@@ -117,6 +122,18 @@ export function createHhInbox(React, jsx){
     const rows=collectHhCards(payloads,candidates,matchCandidate,history?archiveStart:inboxStart), scoped=rows.filter(r=>vacancy==="all"||r.vacancyId===vacancy);
     const results=scoped.filter(r=>(filter==="all"||r.state===filter)&&[r.name,r.vacancy,r.residence,r.resumeTitle].some(value=>String(value||"").toLowerCase().includes(query.toLowerCase().trim())));
     const btn=(label,onClick,disabled=false,primary=false)=>h("button",{type:"button",className:primary?"btn primary":"btn",disabled,onClick,children:label});
+    const authFailure=msg=>/отозвал[аи]? доступ|подключите работодателя|доступ (?:отозван|ист[её]к)|invalid_grant|invalid_token|требуется повторная авторизация/i.test(msg);
+    const needsAccess=errors.some(authFailure)||authFailure(actionError);
+    const otherErrors=errors.filter(msg=>!authFailure(msg));
+    const recovery=j("section",{"aria-label":"Доступ работодателя HH",style:{border:"1px solid #ebc28d",background:"#fff8ed",padding:16,borderRadius:14,margin:"12px 0"},children:[
+      h("strong",{role:"alert",children:"Нужно восстановить доступ работодателя к HH"}),
+      h("p",{children:"В таблице откройте «Кабинет HR» → «Подключить hh.ru» → «Разрешить доступ работодателя на hh.ru». Подтвердите вход как работодатель и вернитесь сюда."}),
+      j("div",{className:"response-tools",children:[
+        h("a",{className:"btn primary",target:"_blank",rel:"noopener noreferrer",href:"https://docs.google.com/spreadsheets/d/17LwHSxMxLd0PKvCWxrlDiue_KnzQOIg_m4Zzy3rgQvY/edit",children:"Подключить HH через таблицу ↗"}),
+        btn(loading?"Проверяем доступ…":"Проверить доступ и обновить отклики",()=>refresh(true),loading||!!action)
+      ]}),
+      h("small",{children:"Пока доступ не подтверждён, список откликов может быть неполным."})
+    ]});
     const navigation=j("nav",{"aria-label":"Раздел HH",className:"response-tools",children:[
       btn("Отклики HH",()=>setView("responses"),false,view==="responses"),
       btn("Новые анкеты · Коммунарка",()=>setView("local"),false,view==="local")
@@ -134,9 +151,10 @@ export function createHhInbox(React, jsx){
         j("select",{"aria-label":"Статус отклика HH",value:filter,onChange:e=>{setFilter(e.target.value);setLimit(40);},children:[...Object.keys(statusLabels).map(s=>h("option",{value:s,children:statusLabels[s]+" · "+scoped.filter(r=>r.state===s).length},s)),h("option",{value:"all",children:"Все · "+scoped.length},"all")]}),
         h("input",{"aria-label":"Поиск в откликах HH",value:query,placeholder:"Поиск по имени или району",onChange:e=>{setQuery(e.target.value);setLimit(40);}})
       ]}),
-      errors.length>0&&h("p",{role:"alert",children:errors.join(" ")}),
-      actionError&&h("p",{role:"alert",children:actionError}),
-      !results.length?h("p",{role:"status",children:loading?"Запрашиваем отклики у HH…":errors.length?"Часть откликов недоступна. Проверьте сообщение выше.":"В этой группе нет откликов."}):h("div",{className:"response-list",children:results.slice(0,limit).map(r=>j("article",{className:"response-card",children:[
+      needsAccess?recovery:verified&&h("p",{role:"status",children:"Доступ HH подтверждён. Отклики обновлены."}),
+      otherErrors.length>0&&h("p",{role:"alert",children:otherErrors.join(" ")}),
+      actionError&&!authFailure(actionError)&&h("p",{role:"alert",children:actionError}),
+      !results.length?needsAccess?null:h("p",{role:"status",children:loading?"Запрашиваем отклики у HH…":errors.length?"Часть откликов недоступна. Проверьте сообщение выше.":"В этой группе нет откликов."}):h("div",{className:"response-list",children:results.slice(0,limit).map(r=>j("article",{className:"response-card",children:[
         j("div",{children:[h("h3",{children:profileTitle(r.name||"Имя не указано",r.age)}),h("p",{children:[r.vacancy,r.resumeTitle,r.residence,dateLabel(r.date)].filter(Boolean).join(" · ")}),r.url&&h("a",{href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Резюме на HH"})]}),
         j("div",{className:"response-actions",children:[
           h("button",{type:"button",className:"btn","aria-expanded":conversation===r.key,onClick:()=>setConversation(conversation===r.key?null:r.key),children:conversation===r.key?"Свернуть переписку":"Продолжить переписку"}),
