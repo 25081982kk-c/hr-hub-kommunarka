@@ -1,3 +1,11 @@
+function resumeUpdated(value,source){
+  const raw=String(value||"").trim();
+  const match=/^(\d{4})-(\d\d)-(\d\d)(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(raw);
+  const missing="Дата обновления не указана";
+  if(!match||!Number.isFinite(Date.parse(raw))||new Date(raw.slice(0,10)).toISOString().slice(0,10)!==raw.slice(0,10))return missing;
+  const date=match[4]?new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(raw))+" МСК":match[3]+"."+match[2]+"."+match[1];
+  return "Обновлено на "+source+" "+date;
+}
 import {profileTitle} from "./profile-age.mjs";
 import {makeConversation,overdue} from "./avito-conversation.js?v=interest-1";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
@@ -78,7 +86,7 @@ export function makeAvitoInbox(React) {
       h("p",{role:"status"},loading?"Загружаем анкеты…":snapshot?"Анкет в подборке: "+rows.length:!error?"Первая подборка ещё не загружена.":""),
       snapshot && h("p",null,"Выгрузка Авито: "+formatTime.format(new Date(snapshot.updated))+" МСК"),
       h("div",{className:"response-list"},rows.map(({item,offer})=>h("article",{key:item.id,className:"response-card"},
-        h("div",null,h("h3",null,profileTitle(item.title,item.age)),h("p",null,[offer.role,item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
+        h("div",null,h("h3",null,profileTitle(item.title,item.age)),h("strong",null,resumeUpdated(item.updated,"Авито")),h("p",null,[offer.role,item.area,item.salary?item.salary.toLocaleString("ru-RU")+" ₽":""].filter(Boolean).join(" · "))),
         offer ? h("div",null,h("strong",null,"Стоит написать"),h("p",null,offer.reason),h("details",null,h("summary",null,"Текст для первого контакта"),h("textarea",{"aria-label":"Текст приглашения",key:offer.role,defaultValue:offer.text,rows:5,onFocus:e=>e.target.select()}))) : h("p",null,"По названию совпадение не подтверждено."),
         h("a",{className:"btn",href:"https://www.avito.ru/"+encodeURIComponent(item.id),rel:"noopener noreferrer",target:"_blank"},"Открыть резюме на Авито")))));
   }
