@@ -1,3 +1,11 @@
+function resumeUpdated(value,source){
+  const raw=String(value||"").trim();
+  const match=/^(\d{4})-(\d\d)-(\d\d)(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/.exec(raw);
+  const missing="Дата обновления не указана";
+  if(!match||!Number.isFinite(Date.parse(raw))||new Date(raw.slice(0,10)).toISOString().slice(0,10)!==raw.slice(0,10))return missing;
+  const date=match[4]?new Intl.DateTimeFormat("ru-RU",{timeZone:"Europe/Moscow",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(new Date(raw))+" МСК":match[3]+"."+match[2]+"."+match[1];
+  return "Обновлено на "+source+" "+date;
+}
 import {profileTitle} from "./profile-age.mjs";
 import {createHhConversation, HH_RESPONSES_URL} from "./hh-conversation.mjs?v=shift-fulltime-1";
 
@@ -61,7 +69,7 @@ function createLocalResumes(React, jsx) {
       h("p",{role:"status",children:loading?"Загружаем анкеты…":error?"":visible.length?"Анкет в подборке: "+visible.length:"Подходящих анкет в подборке пока нет."}),
       h("div",{className:"response-list",children:visible.map(r=>j("article",{className:"response-card",children:[
         j("div",{children:[h("h3",{children:profileTitle(r.title,r.age)}),h("p",{children:[r.roles?.join(" / "),r.area,r.salary].filter(Boolean).join(" · ")}),
-          r.reason&&h("p",{children:r.reason}),h("small",{children:"В подборке с "+dateLabel(r.firstSeen)})]}),
+          r.reason&&h("p",{children:r.reason}),h("strong",{children:resumeUpdated(r.updated,"HH")}),r.firstSeen&&h("div",{children:h("small",{children:"В подборке с "+dateLabel(r.firstSeen)})})]}),
         h("a",{className:"btn",href:r.url,target:"_blank",rel:"noopener noreferrer",children:"Открыть резюме на HH"})
       ]},r.url))})
     ]});
