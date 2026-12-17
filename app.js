@@ -3,8 +3,8 @@ import {partTimeTitle,kitchenRole,toStorage,fromStorage,documentList} from "./va
 import {profileAge} from "./profile-age.mjs";
 import {createHiringHistory} from "./hiring-history.mjs";
 import {createDodoInbox} from "./dodo-inbox.mjs?v=profile-age";
-import { createHhInbox } from "./hh-inbox.mjs?v=employer-date1";
-import { makeAvitoInbox } from "./avito-inbox.js?v=interest-1-date1";
+import { createHhInbox } from "./hh-inbox.mjs?v=employer-date2";
+import { makeAvitoInbox } from "./avito-inbox.js?v=interest-1-date2";
 import { createResponseInbox } from "./response-inbox.mjs?v=profile-age";
 import { MessageHints, messageHints, phoneHint, focusMessageHint } from "./message-hints.js";
 
