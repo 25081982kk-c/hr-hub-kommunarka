@@ -209,3 +209,16 @@ summary.duplicate-warning-heading {
   font-weight: 700;
   cursor: pointer;
 }
+
+/* Primary action for candidate correspondence in all profile tabs. */
+.candidate-chat-actions{display:flex;align-items:center;gap:.6rem .85rem;flex-wrap:wrap;margin:.6rem 0 1rem}
+.candidate-chat-actions .candidate-chat-primary{display:inline-flex;align-items:center;justify-content:center;background:#ff852f;color:#2e1807;border:1px solid #c85706;border-radius:.65rem;padding:.55rem .95rem;min-height:44px;font-weight:700;text-decoration:none;cursor:pointer}
+.candidate-chat-actions .candidate-chat-primary:hover{background:#ff973f}
+.candidate-chat-actions .candidate-chat-primary:focus-visible{outline:3px solid #60310c;outline-offset:2px}
+.candidate-chat-actions .candidate-chat-primary:disabled{opacity:.55;cursor:default}
+.candidate-chat-picker{display:grid;gap:.55rem;width:100%;max-width:40rem}
+.candidate-chat-picker label{display:grid;gap:.25rem}
+.candidate-chat-picker input,.candidate-chat-picker select{min-width:0;width:100%}
+.candidate-chat-picker .candidate-chat-primary{justify-self:start}
+.candidate-chat-actions>p[role=status]{flex-basis:100%;margin:0}
+.candidate-chat-actions>section{width:100%;min-width:0}
