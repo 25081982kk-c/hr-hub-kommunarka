@@ -94,7 +94,7 @@ function isShiftManager(row) {
   return /менеджер(?:а)?[\s-]+смен[ыа]|сменн(?:ый|ого) менеджер|shift manager/iu.test(row.vacancy || row.title || "");
 }
 
-function managerQuestions(row, answers, first) {
+function managerQuestions(row, answers, first, avitoInbox=false) {
   const profile = [row.coverLetter, row.employment, row.employmentType, row.schedule]
     .filter(s => typeof s === "string").join(" ").toLowerCase();
   const info = (profile + " " + answers).toLowerCase();
@@ -102,14 +102,14 @@ function managerQuestions(row, answers, first) {
   const nearby = /коммунарк|рядом|пешком/.test(area) ||
     /(?:живу|проживаю|нахожусь|дом|от меня).{0,18}(?:коммунарк|рядом)|(?:^|\s)рядом(?:$|[!. ,])|^коммунарка[.! ]*$|пешком|(?:\d+\s*мин|(?:дорог|добира|в пути|ехать|до вас).{0,22}\d+\s*час|полчаса|полтора часа|час езды)|(?:дорог|добира|до вас|в пути).{0,30}час/.test(info.trim());
   if (/только (?:подработ|непол|частичн|по выходным)|(?:полная занятость|полный день|полный график).{0,12}не подхо|не (?:могу|готов[аы]?|рассматриваю).{0,18}полн(?:ую|ый)|неполн(?:ая|ую) занятость/.test(info))
-    return {note:"Кандидат указал ограничение по занятости. Уточните условия у Кристины.",stop:true};
+    return avitoInbox ? {directReply:true,note:"Сверьте условия с Кристиной.",text:"Спасибо, что уточнили график. Я сверю его с потребностями пиццерии и напишу вам здесь."} : {note:"Кандидат указал ограничение по занятости. Уточните условия у Кристины.",stop:true};
   const full = /(?:^|[^\p{L}])полн(?:ая|ую|ой|ый|ого|ом)\s+(?:занятост|(?:рабочий )?день|график|ставк)|(?:^|[^\d])(?:5|2)\s*[/хx]\s*2(?!\d)|пятиднев|пять (?:рабочих )?дней/u.test(info) &&
     !/подработ|частичн|совмещ|неполн|не подходит/.test(info);
   const questions = [];
   if (!nearby) questions.push("Сколько времени у вас займёт дорога до пиццерии в Коммунарке?");
   if (!full) questions.push("Подходит ли вам полная занятость?");
   if (!questions.length) return first
-    ? {note:"Дорога и полная занятость уже указаны. Проверьте анкету перед ответом."}
+    ? {note:"Дорога и полная занятость уже указаны. Проверьте анкету перед ответом.",...(avitoInbox ? {text:"Здравствуйте! Спасибо за отклик. Расскажите, пожалуйста, какой у вас опыт руководства сменой?"} : {})}
     : {note:"Дорога и занятость уже уточнены.",text:"Спасибо за ответы! Мы их рассмотрим и сообщим вам наше решение."};
   const intro = first ? "Здравствуйте! Спасибо за отклик на вакансию менеджера смены в «Додо Пицце»." : "Спасибо за ответ!";
   return {note:"Менеджер смены · "+(questions.length===2?"дорога и полная занятость":full?"дорога":"полная занятость"),text:[intro,...questions].join(" ")};
@@ -191,8 +191,8 @@ function waitingForCandidate(text) {
   return "Последнее сообщение от вас. Дождитесь ответа.";
 }
 
-export function avitoQuestions(row, answers, first) {
-  if (isShiftManager(row)) return managerQuestions(row, answers, first);
+export function avitoQuestions(row, answers, first, avitoInbox=false) {
+  if (isShiftManager(row)) return managerQuestions(row, answers, first, avitoInbox);
   const questions = [];
   const location = row.residence || /живу |проживаю |район |метро |коммунарк|потапово|ольховая|рядом|пешком|до вас|минут/.test(answers);
   const partTime = /подработ|совмещ|неполный день/.test(answers) && !/не (?:ищу )?подработ/.test(answers);
@@ -239,7 +239,7 @@ function promisedContact(messages) {
   return {stop:true,note:"Команда обещала вернуться с ответом. "+plan+alternative};
 }
 
-export function conversationReply(row, history, ask = firstQuestions) {
+export function conversationReply(row, history, ask = firstQuestions, avitoInbox = false) {
   const messages = history.filter(message => !isServiceEvent(message));
   const incoming = messages.filter(message => message.direction === "in" && message.type === "text");
   if (incoming.some(message => noContact.test(message.text)))
@@ -248,7 +248,7 @@ export function conversationReply(row, history, ask = firstQuestions) {
   if (!last) {
     if (history.length && !history.some(m => m.confirmed || /кандидат откликнул|новый отклик/i.test(m.text)))
       return {note:"Видно только уведомление площадки. Проверьте переписку перед ответом.",stop:true};
-    return ask(row,"",true);
+    return ask(row,"",true,avitoInbox);
   }
   const pending = ask === avitoQuestions && promisedContact(messages);
   if (pending) return pending;
@@ -264,7 +264,24 @@ export function conversationReply(row, history, ask = firstQuestions) {
   const previous = messages[previousIndex];
   const topic = messages.slice(previousIndex+1).filter(message=>message.type==="text").map(message=>message.text).join(" ").toLowerCase().trim();
   const answers = incoming.map(message=>message.text).join(" ").toLowerCase();
-  if (refusal.test(topic)) return {text:templates.decline[1],note:"Кандидат отказался · завершить диалог",stop:true};
+  const latestText = last.text.toLowerCase().trim();
+  // A later proposal can supersede an earlier delay in the same unanswered turn.
+  const visit = /прийти|приду|подойти|подойду|подъехать|приеду|собеседован|встреч/;
+  const availability = /сегодня|завтра|утром|с утра|вечером|после обеда|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье|\d{1,2}[:.]\d{2}/;
+  if (avitoInbox && visit.test(latestText) && availability.test(latestText) &&
+      (!booked || /могу|можно|получится|если|давайте|удобно ли|вместо|перенес/.test(latestText)) &&
+      !/не (?:смогу|могу|получится|приду|подойду|приеду)|не надо|отмен|не пишите/.test(latestText) &&
+      !refusal.test(topic) && !/адрес|куда|как добраться|что (?:взять|принести)/.test(latestText)) {
+    const asksUsForTime = /во сколько|которому часу|к какому времени|какое время/.test(latestText);
+    const exactTime = timeOfDay.test(latestText);
+    const tomorrowMorning = /завтра/.test(latestText) && /утром|с утра/.test(latestText);
+    const vacancyQuestion = /ваканси.{0,30}актуальн|набор.{0,20}открыт/.test(latestText);
+    const check = vacancyQuestion ? "Уточню у управляющей, открыт ли набор и во сколько она сможет вас принять." : "Уточню время встречи у управляющей и напишу вам здесь.";
+    return {note:"Кандидат предложил время встречи.", text: exactTime || asksUsForTime
+      ? "Спасибо, что написали! " + check
+      : "Спасибо, что написали! " + (tomorrowMorning ? "Во сколько завтра утром вам удобно подойти?" : "К какому времени вам удобно подойти?") + (vacancyQuestion ? " Я уточню у управляющей, открыт ли набор." : "")};
+  }
+  if (refusal.test(topic)) return {text:templates.decline[1],note:"Кандидат отказался · можно поблагодарить за ответ",stop:true};
   if (/не (?:смогу|могу|получится|приду|подойду)|перен[ео]с/.test(topic) && !/не (?:смогу|могу) (?:найти|понять|дозвониться|говорить)/.test(topic) &&
       (meeting || /прийти|приду|подойду|подойти|подъехать|перен[ео]с|встреч|собеседован/.test(topic+" "+(previous?.text||"").toLowerCase())))
     return {note:"Перенос встречи",text:"Спасибо, что предупредили! Если вакансия ещё актуальна, в какой другой день вам удобно подойти?"};
@@ -279,7 +296,7 @@ export function conversationReply(row, history, ask = firstQuestions) {
       return {note:"Кандидат поблагодарил. Нового вопроса нет, отвечать не требуется.",stop:true};
   }
   if (isShiftManager(row) && /подработ|совмещ|частичн|неполн/.test(topic) && /\?|возможн|можно ли/.test(topic))
-    return {note:"Кандидат спрашивает об исключении по занятости. Согласуйте ответ с Кристиной.",stop:true};
+    return !avitoInbox ? {note:"Кандидат спрашивает об исключении по занятости. Согласуйте ответ с Кристиной.",stop:true} : {directReply:true,note:"Согласуйте возможность подработки с Кристиной.",text:"По вакансии менеджера смены мы рассматриваем полную занятость. Какие дни и часы вам подходят? Я уточню, возможен ли такой график."};
   const parts = [];
   if (/адрес|куда (?:подойти|идти)|как (?:дойти|пройти|добраться)|где (?:вы|находит|пиццерия)/.test(topic))
     parts.push("Пиццерия находится по адресу: "+(String(row.vacancyId)==="139549290" ? "Коммунарка, проспект Куприна, 3к1" : address)+".");
@@ -295,12 +312,17 @@ export function conversationReply(row, history, ask = firstQuestions) {
   }
   if (/не звоните|только (?:в )?(?:чате|переписк)|не могу говорить/.test(topic))
     return {text:"Конечно, продолжим здесь, в чате. Что вам важно уточнить о работе в первую очередь?",note:"Кандидату удобнее переписка"};
+  if (avitoInbox && /документ|мед[. ]?книжк/.test(latestText) && /каки|какой|нужн|надо|брать|взять|принести|обязательн/.test(latestText))
+    return {note:"Уточнить документы для встречи",text:"Уточню у управляющей, что нужно взять на встречу, и пришлю вам список сюда."};
   if (booked) {
     if (/отменяю/.test(topic))
-      return {note:"Проверьте отмену встречи перед ответом.",stop:true};
+      return {note:"Отмена встречи",text:"Спасибо, что предупредили! Передам управляющей, что встреча отменяется."};
     if (/во сколько|какое время|когда встреча/.test(topic))
       return {note:"Сверьте дату и время с договорённостью.",text:"Ждём вас [дата] в [время]. "+directions};
-    return {note:"Встреча уже согласована. Проверьте новое сообщение и ответьте по существу.",stop:true};
+    if (avitoInbox && /\?|подскажите|можно ли|хотел[аи]? уточнить/.test(latestText))
+      return {note:"После приглашения появился новый вопрос.",text:"Спасибо за вопрос! Уточню у управляющей и отвечу вам здесь."};
+    if (!avitoInbox) return {note:"Встреча уже согласована. Проверьте новое сообщение и ответьте по существу.",stop:true};
+    return {note:"Встреча уже согласована.",text:"Спасибо, что сообщили! Передам информацию управляющей."};
   }
   const agreed = /встреч|собеседован|подойти/i.test(previous?.text||"");
   if (agreed && /завтра|сегодня|в \d|после \d|\d:\d|понедельник|вторник|среду|четверг|пятниц|суббот|воскресенье/.test(topic))
@@ -316,8 +338,8 @@ export function conversationReply(row, history, ask = firstQuestions) {
   if (topic.includes("?") && !/актуальн|вакансия открыта/.test(topic))
     return {note:"Вопрос требует проверки. Уточните детали у управляющей.",text:"Спасибо за вопрос! Уточню детали у управляющей и отвечу вам здесь."};
   if (previous && /^(да|нет|хорошо|понятно|спасибо|ок)[.! ]*$/.test(topic))
-    return {note:"Короткий ответ. Проверьте предыдущий вопрос, прежде чем продолжать."};
-  return ask(row,answers,!previous);
+    return avitoInbox ? ask(row,answers,false,true) : {note:"Короткий ответ. Проверьте предыдущий вопрос, прежде чем продолжать."};
+  return ask(row,answers,!previous,avitoInbox);
 }
 
 // The inbox returns the newest page first and can overlap pages.
@@ -332,7 +354,8 @@ export async function readConversationForAnalysis(readPage, isCurrent) {
     if (!isCurrent()) return null;
     if (!Array.isArray(page?.messages)) throw new Error("Авито не вернуло историю переписки.");
     for (const message of page.messages) {
-      if (!messages.has(message.id)) messages.set(message.id, message);
+      const key = message.id || JSON.stringify([message.at,message.direction,message.type,message.text]);
+      if (!messages.has(key)) messages.set(key, message);
     }
     if (page.next == null) return [...messages.values()].sort((a,b)=>a.at-b.at);
     offset = page.next;
@@ -355,11 +378,11 @@ export function makeConversation(React) {
     const botPanel=React.useRef(null);
     const focusAdvice=React.useRef(showAdvice);
     React.useEffect(()=>{
-      if (ready && focusAdvice.current) {
+      if (ready && !busy && focusAdvice.current) {
         botPanel.current?.scrollIntoView({block:"center"});
         focusAdvice.current=false;
       }
-    },[ready]);
+    },[ready,busy]);
     React.useEffect(()=>{panel.current?.scrollIntoView({block:"nearest"});},[row.key]);
     const sendKey=React.useRef(null);
     const call=(mode,extra={})=>request("avitoInbox",{mode,chatId:row.chatId,proof:row.proof,...extra});
@@ -411,10 +434,12 @@ export function makeConversation(React) {
     }
     const latest=history.findLast(message => !isServiceEvent(message));
     const context=history.length ? history : [row];
-    const advice=conversationReply(row,context,avitoQuestions);
+    const advice=conversationReply(row,context,avitoQuestions,true);
     const lastEvent=context.at(-1);
     const unsupported=isServiceEvent(lastEvent) && !lastEvent.confirmed && !/кандидат откликнул|новый отклик/i.test(lastEvent.text||"");
-    const stale=Number(row.at)>Number(lastEvent.at);
+    const samePreview = row.direction==="out" && row.type==="text" && lastEvent.type==="text" && row.direction===lastEvent.direction &&
+      Boolean(row.text?.trim()) && row.text.trim()===lastEvent.text?.trim();
+    const stale=Number(row.at)>Number(lastEvent.at) && !samePreview;
     // Follow the inbox's existing refresh cycle. Fetch once per new incoming event.
     const checked=React.useRef("");
     React.useEffect(()=>{
@@ -430,10 +455,10 @@ export function makeConversation(React) {
       "Последнее событие Авито не содержит текста. Проверьте его в мессенджере.";
     const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
     const suggestion=busy ? {note:"Обновляем диалог…"} : reviewRequired ? {note:reviewNote} : reminder || advice;
-    const standard=suggestion.stop ? null : suggestion.text;
+    const standard=suggestion.text;
     const waiting=latest?.direction==="out" && !reminder;
     const chat=history.filter(m=>!isServiceEvent(m));
-    const paused=busy || reviewRequired || advice.stop || !latest || latest.type!=="text" ||
+    const paused=busy || reviewRequired || advice.directReply || advice.stop || !latest || latest.type!=="text" ||
       !latest.text?.trim() || meetingContext(chat) || reminder || overdue(latest) ||
       chat.some(m=>stopFollowUp.test(m.text) || /не нужно писать|не хочу работать|не подходит вакансия|набор закрыт|вам отказано|не готовы предложить|отказ по вакансии|прошу не писать/i.test(m.text)) ||
       /встреч|собеседован|созвон|позвон|перезвон|звоните|по телефону|свяж|опаздыва|перенос|перенести|не смогу прийти|напишу|на месте|отменя/i.test(latest?.text);

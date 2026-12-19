@@ -17,7 +17,7 @@ function resumeUpdated(value,source){
   return "Обновлено на "+source+" "+date;
 }
 import {profileTitle} from "./profile-age.mjs";
-import {makeConversation,overdue} from "./avito-conversation.js?v=history-analysis1";
+import {makeConversation,overdue} from "./avito-conversation.js?v=reply-analysis2";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
