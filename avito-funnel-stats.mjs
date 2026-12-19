@@ -12,30 +12,11 @@ function summarize(rows, key) {
 }
 export function createAvitoStats(React) {
   const h=React.createElement;
-  return function AvitoStats({records,month,request}) {
-    const [fresh,setFresh]=React.useState([]);
-    const [error,setError]=React.useState("");
+  return function AvitoStats({records,month,error}) {
     const [start,setStart]=React.useState("");
     const [end,setEnd]=React.useState("");
-    React.useEffect(()=>{
-      let alive=true, busy=false;
-      async function refresh() {
-        if(busy || document.hidden) return;
-        busy=true;
-        try {
-          const response=await request("list");
-          if(!Array.isArray(response?.records)) throw Error();
-          if(alive){setFresh(response.records.filter(r=>r.kind==="avitoFunnelStats"));setError("");}
-        } catch {if(alive)setError("Не удалось обновить отчёт. Следующая проверка пройдёт автоматически.");}
-        finally {busy=false;}
-      }
-      refresh();
-      const timer=setInterval(refresh,15*60000);
-      document.addEventListener("visibilitychange",refresh);
-      return ()=>{alive=false;clearInterval(timer);document.removeEventListener("visibilitychange",refresh);};
-    },[request]);
     const days=new Map();
-    for(const record of [...records,...fresh]){
+    for(const record of records){
       if(record.kind!=="avitoFunnelStats" || !record.data?.date?.startsWith(month+"-")) continue;
       const row=record.data, previous=days.get(row.date);
       if(!previous||row.updated>previous.updated) days.set(row.date,row);
