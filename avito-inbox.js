@@ -184,6 +184,7 @@ export function makeAvitoInbox(React) {
       "Активные диалоги Авито · "+rows.length+" за месяц");
   }
   AvitoInbox.Activity=Activity;
+  AvitoInbox.useInbox=()=>React.useContext(InboxState);
   AvitoInbox.Shell=Shell;
   AvitoInbox.Badge=Badge;
   return AvitoInbox;
