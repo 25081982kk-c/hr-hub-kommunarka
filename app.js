@@ -224,7 +224,7 @@ function CompareDuplicateCards({current,matches,busy,dirty,remove,openExisting})
     ]},card.id);
   }
   return d.jsxs("details",{className:"card",open:draft?true:undefined,children:[
-    d.jsx("summary",{children:"Возможный дубль · Сравнить карточки"}),
+    d.jsx("summary",{className:"duplicate-warning-heading",children:"Возможный дубль · Сравнить карточки"}),
     matches.length>1 && d.jsx("select",{"aria-label":"С какой карточкой сравнить",value:other.id,onChange:event=>setSelected(event.target.value),children:matches.map(card=>d.jsx("option",{value:card.id,children:card.name+" · "+detail(card)},card.id))}),
     d.jsx("p",{children:draft?"Сравни черновик с сохранённой карточкой. При совпадении можно открыть существующую.":"Выбери запись для удаления из кабинета. Вторая останется в работе со своей историей."}),
     item(current,other,draft?"Новый черновик":"Сейчас открыта"),item(other,current,"Совпадающая карточка"),

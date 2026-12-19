@@ -200,3 +200,12 @@ section[aria-labelledby="myday-leads-title"] .myday-person p{font-size:13px;line
 .pt-review{padding:10px;background:#f3f7f6;border-radius:8px}
 .pt-review strong{display:block}
 .pt-safe{color:#795028}
+
+summary.duplicate-warning-heading {
+  color: #a51d18;
+  background-color: #ffed9c;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
