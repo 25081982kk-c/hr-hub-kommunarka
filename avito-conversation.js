@@ -1,3 +1,4 @@
+import {confirmedVisit} from "./avito-visit.mjs";
 import {profileTitle} from "./profile-age.mjs";
 import {interestAdvice,isOpening} from "./avito-interest.mjs?v=1";
 
@@ -250,6 +251,12 @@ export function conversationReply(row, history, ask = firstQuestions, avitoInbox
       return {note:"Видно только уведомление площадки. Проверьте переписку перед ответом.",stop:true};
     return ask(row,"",true,avitoInbox);
   }
+  if (avitoInbox && (last.direction==="out" || acknowledgement(last.text || ""))) {
+    const visit=confirmedVisit(messages,acknowledgement);
+    if (visit) return visit.reminded
+      ? {stop:true,note:"Напоминание об этой встрече уже отправлено."}
+      : {directReply:true,note:"Собеседование подтверждено · "+visit.label+" МСК",text:"Здравствуйте! Напоминаем о собеседовании в «Додо Пицце» "+visit.label+". Будем вас ждать! Подтвердите, пожалуйста, что сможете прийти."};
+  }
   const pending = ask === avitoQuestions && promisedContact(messages);
   if (pending) return pending;
   const meeting = meetingContext(messages);
@@ -365,7 +372,7 @@ export async function readConversationForAnalysis(readPage, isCurrent) {
 
 export function makeConversation(React) {
   const h=React.createElement;
-  return function Conversation({row,request,onSent,showAdvice}) {
+  return function Conversation({row,request,onSent,showAdvice,saveVisit}) {
     const [ready,setReady]=React.useState(false);
     const [history,setHistory]=React.useState([]),[next,setNext]=React.useState(null);
     const [draft,setDraft]=React.useState(""),[notice,setNotice]=React.useState("");
@@ -407,6 +414,16 @@ export function makeConversation(React) {
       setNext(null);
       focusAdvice.current = true;
       setReady(true);
+      const last=messages.at(-1);
+      const previewMissing=last && Number(row.at)>Number(last.at) && row.text?.trim()!==last.text?.trim();
+      if(saveVisit && !previewMissing && last && !isServiceEvent(last) && !messages.some(m=>m.direction==="in" && (noContact.test(m.text)||refusal.test(m.text)))) {
+        const visit=confirmedVisit(messages.filter(m=>!isServiceEvent(m)),acknowledgement);
+        if(visit) {
+          await saveVisit(row,visit);
+          setNotice("Мой день · Ждём на встречу · "+visit.label+" МСК");
+          return;
+        }
+      }
       setNotice(messages.length ? "Переписка проанализирована." : "В переписке пока нет сообщений.");
     }
     async function perform(label,fn){
@@ -453,7 +470,7 @@ export function makeConversation(React) {
       !history.length ? "В переписке пока нет сообщений." :
       next!==null ? "Нажмите «Анализировать переписку», чтобы учесть всю историю." :
       "Последнее событие Авито не содержит текста. Проверьте его в мессенджере.";
-    const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
+    const reminder=latest && !advice.stop && !advice.directReply && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
     const suggestion=busy ? {note:"Обновляем диалог…"} : reviewRequired ? {note:reviewNote} : reminder || advice;
     const standard=suggestion.text;
     const waiting=latest?.direction==="out" && !reminder;

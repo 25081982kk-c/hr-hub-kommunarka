@@ -17,7 +17,7 @@ function resumeUpdated(value,source){
   return "Обновлено на "+source+" "+date;
 }
 import {profileTitle} from "./profile-age.mjs";
-import {makeConversation,overdue} from "./avito-conversation.js?v=reply-analysis2";
+import {makeConversation,overdue} from "./avito-conversation.js?v=visit1";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -200,7 +200,7 @@ export function makeAvitoInbox(React) {
         h("button",{className:"btn","aria-pressed":view==="resumes",onClick:()=>setView("resumes")},"Новые анкеты · Коммунарка")),
       view==="responses"?h(Responses,props):h(ResumeSelection,{request:props.request}));
   };
-  function Responses({request, candidates, open, prepare, demo, findExisting, roles}) {
+  function Responses({request, candidates, open, prepare, saveVisit, demo, findExisting, roles}) {
     const {rows,setRows,loading,error,setError,handled,refresh}=React.useContext(InboxState);
     const [opened, setOpened] = React.useState(null);
     const [showAdvice, setShowAdvice] = React.useState(false);
@@ -246,7 +246,7 @@ export function makeAvitoInbox(React) {
               h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>openChat(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
               opened!==row.key && h("button",{type:"button",className:"btn",onClick:()=>openChat(row.key,true)},"Анализировать переписку"),
               !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>skipResponse(row)},"Пропустить")),
-            opened===row.key && h(Conversation,{key:row.key,row,request,showAdvice,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
+            opened===row.key && h(Conversation,{key:row.key,row,request,showAdvice,saveVisit,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
         }),
         available.length>limit && h("button",{className:"btn",onClick:()=>setLimit(n=>n+25)},"Показать ещё")
       ));

@@ -1,8 +1,8 @@
-import {makeConversation} from "./avito-conversation.js?v=reply-analysis2";
+import {makeConversation} from "./avito-conversation.js?v=visit1";
 
 export function createCandidateSourceChat(React) {
   const h=React.createElement, AvitoChat=makeConversation(React);
-  return function CandidateSourceChat({candidate,request,onChange}) {
+  return function CandidateSourceChat({candidate,request,onChange,saveVisit}) {
     const [open,setOpen]=React.useState(false);
     const [input,setInput]=React.useState("");
     const [error,setError]=React.useState("");
@@ -24,7 +24,7 @@ export function createCandidateSourceChat(React) {
       resume&&link("Анкета на HH",resume),
       chat&&link(hh?"Продолжить переписку на HH":"Продолжить переписку на Авито",chat),
       key&&h("button",{type:"button",className:"btn",onClick:()=>setOpen(!open)},open?"Свернуть чат":"Переписка Авито"),
-      open&&key&&h(AvitoChat,{row:{key,name:candidate.name},request,showAdvice:false,onSent:()=>{}}),
+      open&&key&&h(AvitoChat,{row:{key,name:candidate.name},request,saveVisit,showAdvice:false,onSent:()=>{}}),
       h("details",null,h("summary",null,chat?"Изменить ссылку на чат":"Привязать чат"),
         h("input",{type:"url","aria-label":"Ссылка на чат",value:input,onChange:e=>setInput(e.target.value)}),
         h("button",{type:"button",className:"btn",onClick:attach},"Привязать"),
