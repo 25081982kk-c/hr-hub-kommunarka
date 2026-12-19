@@ -490,8 +490,11 @@ function installHRActiveSession(){
  let nextAttemptAt=0,pending=false,stopped=false;
  const events=["pointerdown","keydown","wheel","touchstart","input","click"];
  const options={capture:true,passive:true};
- async function activity(event){
-  if(stopped||pending||!event.isTrusted||document.visibilityState!=="visible"||Date.now()<nextAttemptAt)return;
+ function activity(event){
+  if(event.isTrusted && document.visibilityState==="visible") renew();
+ }
+ async function renew(){
+  if(stopped||pending||Date.now()<nextAttemptAt)return;
   const before=pm.get();
   if(!before)return;
   pending=true;
@@ -506,6 +509,8 @@ function installHRActiveSession(){
    nextAttemptAt=Date.now()+30000;
   }finally{pending=false;}
  }
+ // A successful restore is also a use of the cabinet by the scheduled worker.
+ renew();
  events.forEach(type=>window.addEventListener(type,activity,options));
  return ()=>{stopped=true;events.forEach(type=>window.removeEventListener(type,activity,options));};
 }
