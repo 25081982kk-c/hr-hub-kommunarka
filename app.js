@@ -1,11 +1,11 @@
-import {createCandidateSourceChat} from "./candidate-source-chat.mjs";
+import {createCandidateSourceChat} from "./candidate-source-chat.mjs?v=history-analysis1";
 import {countStations as partTimeCount,renderPlan} from "./parttime-plan.mjs";
 import {partTimeTitle,kitchenRole,toStorage,fromStorage,documentList} from "./vacancy.mjs";
 import {profileAge} from "./profile-age.mjs";
 import {createHiringHistory} from "./hiring-history.mjs";
 import {createDodoInbox} from "./dodo-inbox.mjs?v=profile-age";
 import { createHhInbox } from "./hh-inbox.mjs?v=employer-date2";
-import { makeAvitoInbox } from "./avito-inbox.js?v=interest-1-date2";
+import { makeAvitoInbox } from "./avito-inbox.js?v=history-analysis1";
 import { createResponseInbox } from "./response-inbox.mjs?v=profile-age";
 import { MessageHints, messageHints, phoneHint, focusMessageHint } from "./message-hints.js";
 

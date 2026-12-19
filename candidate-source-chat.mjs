@@ -1,4 +1,4 @@
-import {makeConversation} from "./avito-conversation.js?v=interest-1";
+import {makeConversation} from "./avito-conversation.js?v=history-analysis1";
 
 export function createCandidateSourceChat(React) {
   const h=React.createElement, AvitoChat=makeConversation(React);

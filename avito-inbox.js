@@ -17,7 +17,7 @@ function resumeUpdated(value,source){
   return "Обновлено на "+source+" "+date;
 }
 import {profileTitle} from "./profile-age.mjs";
-import {makeConversation,overdue} from "./avito-conversation.js?v=interest-1";
+import {makeConversation,overdue} from "./avito-conversation.js?v=history-analysis1";
 const formatTime = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "Europe/Moscow", dateStyle: "short", timeStyle: "short"
 });
@@ -241,7 +241,7 @@ export function makeAvitoInbox(React) {
               !existing && h("select",{"aria-label":"Должность для "+row.name,value:role,onChange:e=>setSelectedRoles(prev=>({...prev,[row.key]:e.target.value}))},h("option",{value:""},"Выберите должность"),Object.entries(roles).map(([id,label])=>h("option",{key:id,value:id},label))),
               h("button",{className:"btn primary",disabled:!!busy || (!existing&&!role),onClick:()=>existing?open(existing):act(row,false,role)},existing?"Открыть карточку":"Добавить в проект"),
               h("button",{className:"btn",type:"button","aria-expanded":opened===row.key,onClick:()=>openChat(opened===row.key?null:row.key)},opened===row.key?"Свернуть переписку":"Продолжить переписку"),
-              opened!==row.key && h("button",{type:"button",className:"btn",onClick:()=>openChat(row.key,true)},"HR-бот · Предложить ответ"),
+              opened!==row.key && h("button",{type:"button",className:"btn",onClick:()=>openChat(row.key,true)},"Анализировать переписку"),
               !existing && h("button",{className:"btn",disabled:!!busy || loading,onClick:()=>act(row,true,role)},"Пропустить")),
             opened===row.key && h(Conversation,{key:row.key,row,request,showAdvice,onSent:text=>{const reply={text,direction:"out",type:"text",at:Math.floor(Date.now()/1000)};handled.current.set(row.key,reply);setRows(items=>items.map(item=>item.key===row.key?{...item,...reply}:item));}}));
         }),

@@ -80,7 +80,7 @@ export function suggestReply(message, previous) {
   return {note:"Выберите шаблон под вопрос кандидата или напишите свой ответ."};
 }
 
-const noContact = /не пишите|не звоните и не пишите|не связывайтесь|удалите мой номер|не беспокойте|не надо (?:мне )?писать/i;
+const noContact = /прошу (?:больше )?(?:мне )?не писать|больше (?:мне )?не пишите|не пишите|не звоните и не пишите|не связывайтесь|удалите мой номер|не беспокойте|не надо (?:мне )?писать/i;
 const refusal = /не ?актуаль|не ?интересно|не интересует|наш(?:[её]л|ла|ли) (?:другую )?работу|отказываюсь|уже устроил|не рассматриваю|передумал/i;
 const needsInput = /\[[^\]]*\]/;
 export function incompleteReply(text) {
@@ -320,6 +320,26 @@ export function conversationReply(row, history, ask = firstQuestions) {
   return ask(row,answers,!previous);
 }
 
+// The inbox returns the newest page first and can overlap pages.
+export async function readConversationForAnalysis(readPage, isCurrent) {
+  const messages = new Map();
+  const seen = new Set();
+  let offset = 0;
+  while (isCurrent()) {
+    if (seen.has(String(offset))) throw new Error("Авито вернуло ту же страницу истории. Повторите анализ позже.");
+    seen.add(String(offset));
+    const page = await readPage(offset);
+    if (!isCurrent()) return null;
+    if (!Array.isArray(page?.messages)) throw new Error("Авито не вернуло историю переписки.");
+    for (const message of page.messages) {
+      if (!messages.has(message.id)) messages.set(message.id, message);
+    }
+    if (page.next == null) return [...messages.values()].sort((a,b)=>a.at-b.at);
+    offset = page.next;
+  }
+  return null;
+}
+
 export function makeConversation(React) {
   const h=React.createElement;
   return function Conversation({row,request,onSent,showAdvice}) {
@@ -354,12 +374,24 @@ export function makeConversation(React) {
       setNext(result.next ?? null);
       setReady(true);
     }
+    async function analyze() {
+      setReady(false);
+      const messages = await readConversationForAnalysis(
+        offset => call("history",{offset}), () => id.current === row.key
+      );
+      if (messages === null) return;
+      setHistory(messages);
+      setNext(null);
+      focusAdvice.current = true;
+      setReady(true);
+      setNotice(messages.length ? "Переписка проанализирована." : "В переписке пока нет сообщений.");
+    }
     async function perform(label,fn){
       if(lock.current)return;
       lock.current=true;setBusy(label);setNotice("");
       try{await fn();}catch(e){setNotice(e.message);}finally{setBusy("");lock.current=false;}
     }
-    React.useEffect(()=>{id.current=row.key;perform("history",()=>load());return ()=>{id.current=null;};},[row.key]);
+    React.useEffect(()=>{id.current=row.key;perform(showAdvice?"analysis":"history",showAdvice?analyze:()=>load());return ()=>{id.current=null;};},[row.key]);
     const num=phoneNumber(phone), encoded=encodeURIComponent(draft.trim());
     const safeMax=/^https:\/\/max\.ru\/u\/[\w-]+\/?$/.test(maxLink.trim())?maxLink.trim():"";
     const incoming=history.filter(m=>m.direction==="in" && m.type==="text");
@@ -391,9 +423,10 @@ export function makeConversation(React) {
       checked.current=event;
       perform("history",()=>load());
     },[ready,busy,stale,row.at,row.direction,row.key,row.text]);
-    const reviewRequired=!ready || next!==null || unsupported || stale;
+    const reviewRequired=!ready || !history.length || next!==null || unsupported || stale;
     const reviewNote=!ready || stale ? "Обновите переписку для анализа." :
-      next!==null ? "Нажмите «Ранее», чтобы загрузить всю историю." :
+      !history.length ? "В переписке пока нет сообщений." :
+      next!==null ? "Нажмите «Анализировать переписку», чтобы учесть всю историю." :
       "Последнее событие Авито не содержит текста. Проверьте его в мессенджере.";
     const reminder=latest && !advice.stop && overdue(latest) ? followUp(row,history.filter(message => !isServiceEvent(message))) : null;
     const suggestion=busy ? {note:"Обновляем диалог…"} : reviewRequired ? {note:reviewNote} : reminder || advice;
@@ -423,6 +456,7 @@ export function makeConversation(React) {
     return h("section",{ref:panel,className:"avito-conversation","aria-label":"Переписка с "+row.name},
       h("h4",null,"Переписка с "+profileTitle(row.name,row.age)),
       busy==="history" && h("p",{role:"status"},"Загружаем переписку…"),
+      btn(busy==="analysis"?"Анализируем переписку…":"Анализировать переписку",()=>perform("analysis",analyze),!!busy),
       btn("Обновить переписку",()=>perform("history",()=>load()),!!busy),
       next!==null && btn("Ранее",()=>perform("history",()=>load(next)),!!busy),
       h("div",{style:{maxHeight:"18rem",overflowY:"auto"}},...history.map(m=>h("p",{key:m.id},
